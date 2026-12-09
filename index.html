@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KDtl8OL0FngdTgdM2ZQRDP/h6/Vgz03Wybp7RZMyJ90='; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6oERKmcke3LGfZl/qiDyjmcJISC08p3fc42glqSWH3k='; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1303,7 +1303,8 @@ function viewSick() {
       ${meter}
     </div>`;
   };
-  const kidsHint = kids.length ? '' : `<div class="notice"><span>Lege deine Kinder an, dann kannst du auch ihre Krankheitstage eintragen und Betreuungstage zählen.</span><button data-person-new>Kind hinzufügen</button></div>`;
+  const kidsHint = (kids.length ? '' : `<p class="muted small" style="margin:0">Lege deine Kinder an, dann kannst du auch ihre Krankheitstage eintragen und Betreuungstage zählen. Du kannst beliebig viele Kinder anlegen.</p>`)
+    + `<button class="add-link" data-person-new>+ Kind hinzufügen</button>`;
   const yearCard = `<section class="card">
     <div class="period-nav">
       <button class="icon-btn" data-sick-year="-1" aria-label="Vorheriges Jahr">${chev('M15 18l-6-6 6-6')}</button>
@@ -1330,7 +1331,7 @@ function openSick(existing) {
   openSheet(`<div class="sheet-head"><h2>${isNew ? 'Krankheitstag eintragen' : 'Eintrag bearbeiten'}</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
   <form id="sickForm" class="stack" novalidate>
     <fieldset><legend class="lbl">Wer ist krank?</legend><div class="chips">${chips}</div>
-      ${people().length ? '' : `<p class="hint">Kinder legst du unter <b>Verwalten</b> bei „Personen im Krankheitstracker“ an.</p>`}</fieldset>
+      ${isNew ? '<button type="button" class="add-link" id="sickAddKid" style="justify-self:start;padding:7px 12px">+ Kind hinzufügen</button>' : ''}</fieldset>
     <fieldset id="homeRow"><legend class="lbl">Kind krank, und du?</legend>
       <div class="seg" role="radiogroup" aria-label="Betreuung" style="justify-self:start;flex-wrap:wrap">
         <label><input type="radio" name="home" value="1" ${r.home !== false ? 'checked' : ''}><span>Ich bleibe daheim</span></label>
@@ -1371,6 +1372,7 @@ function openSick(existing) {
   };
   update();
   form.addEventListener('change', update);
+  const addKid = $('#sickAddKid'); if (addKid) addKid.addEventListener('click', () => openPerson(null, () => openSick(null)));
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
     const fail = m => { err.textContent = m; err.hidden = false; };
@@ -1434,7 +1436,7 @@ function peopleCard() {
     <button class="add-link" data-person-new>+ Kind hinzufügen</button>
   </section>`;
 }
-function openPerson(id) {
+function openPerson(id, after) {
   const p = id ? people().find(x => x.id === id) : null;
   if (id && !p) return;
   const n = p ? sickDays().filter(r => r.who === p.id).length : 0;
@@ -1465,6 +1467,7 @@ function openPerson(id) {
     form.querySelector('[type=submit]').disabled = true;
     await store.putSettings({ people: list });
     closeSheet(); toast(p ? 'Änderung gespeichert.' : `${name} hinzugefügt.`);
+    if (after) after();
   });
   const del = $('#pDel');
   if (del) del.addEventListener('click', async () => {

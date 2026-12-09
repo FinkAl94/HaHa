@@ -4,7 +4,7 @@
 // Responses are stored without redirect information: some hosts redirect /index.html to /,
 // and Chrome refuses a redirected response for a page load.
 // Only caches starting with "haushaltsbuch-" are touched: other apps on the same address keep their own.
-const CACHE = 'haushaltsbuch-v18';
+const CACHE = 'haushaltsbuch-v19';
 const ASSETS = [
   './',
   './manifest.webmanifest',
