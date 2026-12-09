@@ -8,14 +8,22 @@ import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Map;
 
-/** Hülle für die Offline-Web-App: Datei öffnen, Datei speichern (Speicherort wählen), Zurück-Taste. */
+/** Hülle für die Offline-Web-App: Datei öffnen, Datei speichern (Speicherort wählen), Zurück-Taste.
+ *  Die App-Dateien (assets/) werden unter https://app.local/ ausgeliefert, damit die Texterkennung
+ *  (Web Worker + WebAssembly) wie auf einer normalen Website läuft. Es gibt keinen Netzzugriff. */
 public class MainActivity extends Activity {
     private static final int REQ_OPEN = 1, REQ_SAVE = 2;
+    private static final String HOST = "app.local";
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private byte[] pendingBytes;
@@ -29,7 +37,23 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(true);
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if (!HOST.equals(u.getHost())) return null;
+                String path = u.getPath();
+                if (path == null || path.equals("/")) path = "/index.html";
+                try {
+                    InputStream in = getAssets().open(path.substring(1));
+                    Map<String, String> h = new HashMap<>();
+                    h.put("Cache-Control", "no-cache");
+                    return new WebResourceResponse(mime(path), null, 200, "OK", h, in);
+                } catch (Exception e) {
+                    return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<String, String>(), null);
+                }
+            }
+        });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
@@ -45,7 +69,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         setContentView(web);
         if (state != null) web.restoreState(state);
-        else web.loadUrl("file:///android_asset/index.html");
+        else web.loadUrl("https://" + HOST + "/index.html");
     }
 
     @Override
@@ -84,6 +108,15 @@ public class MainActivity extends Activity {
             pendingBytes = null;
             web.evaluateJavascript("window.uplanerSaved && window.uplanerSaved(" + ok + ", " + quote(pendingName) + ")", null);
         } else super.onActivityResult(req, res, data);
+    }
+
+    private static String mime(String p) {
+        if (p.endsWith(".html")) return "text/html";
+        if (p.endsWith(".js")) return "application/javascript";
+        if (p.endsWith(".wasm")) return "application/wasm";
+        if (p.endsWith(".svg")) return "image/svg+xml";
+        if (p.endsWith(".webmanifest") || p.endsWith(".json")) return "application/json";
+        return "application/octet-stream";
     }
 
     private static String quote(String s) { return "'" + (s == null ? "" : s.replace("\\", "\\\\").replace("'", "\\'")) + "'"; }

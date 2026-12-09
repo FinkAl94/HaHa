@@ -26,8 +26,137 @@
   const SICK_KINDS = { ich: 'krank', kind: 'Kind krank', sonst: 'Sonstiges' };
   const AUTO = '(automatisch)';
 
+  // Schuljahr Bayern 2026/27 (Ferienordnung Bayern, KMK-Ferienkalender); in der App änderbar
+  function defaultCalendar() {
+    return {
+      start: '2026-09-15', end: '2027-07-30',
+      free: [
+        { from: '2026-11-02', to: '2026-11-06', label: 'Herbstferien' },
+        { from: '2026-11-18', to: '2026-11-18', label: 'Buß- und Bettag' },
+        { from: '2026-12-24', to: '2027-01-08', label: 'Weihnachtsferien' },
+        { from: '2027-02-08', to: '2027-02-12', label: 'Frühjahrsferien' },
+        { from: '2027-03-22', to: '2027-04-02', label: 'Osterferien' },
+        { from: '2027-05-06', to: '2027-05-06', label: 'Christi Himmelfahrt' },
+        { from: '2027-05-17', to: '2027-05-17', label: 'Pfingstmontag' },
+        { from: '2027-05-18', to: '2027-05-28', label: 'Pfingstferien' },
+      ],
+    };
+  }
+
   function emptyState() {
-    return { v: 1, classes: [], sick: [], children: [], lastExport: null, created: new Date().toISOString() };
+    return { v: 1, classes: [], sick: [], children: [], calendar: defaultCalendar(), timetable: null, lastExport: null, created: new Date().toISOString() };
+  }
+
+  function addDaysIso(iso, n) { const d = parseIso(iso); d.setDate(d.getDate() + n); return isoDate(d); }
+  function freeOn(cal, date) {
+    for (let i = 0; i < cal.free.length; i++) { const f = cal.free[i]; if (date >= f.from && date <= (f.to || f.from)) return f; }
+    return null;
+  }
+  // Termine (Datum + Stunde) für eine Liste von Wochenstunden [{wd:1..5, p}] zwischen from und to erzeugen
+  function generateSlotList(cal, entries, from, to) {
+    const out = [];
+    const shown = {};
+    let d = from > cal.start ? from : cal.start;
+    const end = to && to < cal.end ? to : cal.end;
+    while (d <= end) {
+      const wdn = parseIso(d).getDay();
+      if (wdn >= 1 && wdn <= 5) {
+        const f = freeOn(cal, d);
+        const single = !f || !f.to || f.to === f.from;
+        if (f && single && !entries.some(function (e) { return e.wd === wdn; })) { /* an diesem Tag ohnehin kein Unterricht */ }
+        else if (f) {
+          const k = f.from + f.label;
+          if (!shown[k]) { shown[k] = true; out.push({ date: null, label: f.label + (f.from === f.to || !f.to ? ' (' + WD[parseIso(f.from).getDay()] + ' ' + fmtDate(f.from) + ')' : ' (' + fmtDate(f.from) + '–' + fmtDate(f.to) + ')') }); }
+        } else {
+          entries.filter(function (e) { return e.wd === wdn; }).map(function (e) { return e.p; }).sort(function (a, b) { return a - b; })
+            .forEach(function (p) { out.push({ date: d, p: p }); });
+        }
+      }
+      d = addDaysIso(d, 1);
+    }
+    return out;
+  }
+  function normName(s) { return String(s || '').toLowerCase().replace(/[\s_.\-]/g, ''); }
+  function coursesOf(c) { return c.courses && c.courses.length ? c.courses : (c.course ? [c.course] : []); }
+  function suggestClass(state, label) {
+    const n = normName(label);
+    let best = null;
+    state.classes.forEach(function (c) {
+      if (!best && coursesOf(c).some(function (k) { return normName(k) === n; })) best = c;
+    });
+    state.classes.forEach(function (c) { if (!best && normName(c.name) === n) best = c; });
+    return best;
+  }
+  /* Zuordnung Kurs -> Reiter aus den gespeicherten Kursen der Reiter (für Neuberechnung) */
+  function currentMapping(state, tt) {
+    const m = {};
+    tt.entries.forEach(function (e) {
+      const c = state.classes.find(function (k) { return coursesOf(k).indexOf(e.label) >= 0; });
+      m[e.label] = c ? c.id : 'skip';
+    });
+    return m;
+  }
+  /* Stundenplan anwenden: ab Datum `from` werden die Termine der zugeordneten Reiter neu erzeugt.
+     Inhalte (items) bleiben in ihrer Reihenfolge und fließen auf die neuen Termine.
+     mapping: label -> classId | 'new' | 'skip' | 'with:<anderer Kurs>' (mehrere Kurse in einem Reiter) */
+  function applyTimetable(state, tt, from, mapping) {
+    const cal = state.calendar || (state.calendar = defaultCalendar());
+    const labels = [];
+    tt.entries.forEach(function (e) { if (e.label && labels.indexOf(e.label) < 0) labels.push(e.label); });
+    const resolve = function (lab, depth) {
+      const m = mapping[lab] || 'new';
+      if (m.indexOf('with:') === 0 && depth < 5) { const o = m.slice(5); return labels.indexOf(o) >= 0 && o !== lab ? resolve(o, depth + 1) : 'new:' + lab; }
+      if (m === 'skip') return 'skip';
+      if (m === 'new' || !state.classes.some(function (c) { return c.id === m; })) return 'new:' + lab;
+      return m;
+    };
+    const groups = {}, order = [];
+    labels.forEach(function (lab) {
+      const g = resolve(lab, 0);
+      if (g === 'skip') return;
+      if (!groups[g]) { groups[g] = []; order.push(g); }
+      groups[g].push(lab);
+    });
+    // Kurse, die jetzt anders zugeordnet sind, bei den bisherigen Reitern austragen
+    state.classes.forEach(function (c) {
+      if (c.courses) c.courses = c.courses.filter(function (k) { return labels.indexOf(k) < 0; });
+    });
+    const touched = [];
+    order.forEach(function (g) {
+      const labs = groups[g];
+      let cls = g.indexOf('new:') === 0 ? null : state.classes.find(function (c) { return c.id === g; });
+      if (!cls) { cls = newClass(g.slice(4, 35)); state.classes.push(cls); }
+      cls.courses = (cls.courses || []).concat(labs);
+      cls.course = cls.courses[0];
+      const entries = tt.entries.filter(function (e) { return labs.indexOf(e.label) >= 0; });
+      // bisherige Termine vor dem Stichtag behalten
+      const keep = [];
+      let cut = false;
+      cls.slots.forEach(function (sl) {
+        if (cut) return;
+        if (sl.date && sl.date >= from) { cut = true; return; }
+        keep.push(sl);
+      });
+      while (keep.length && !keep[keep.length - 1].date) keep.pop(); // Trennzeilen am Ende weg
+      const list = keep.map(function (sl) { return sl.date ? { date: sl.date, p: sl.p } : { date: null, label: sl.sep }; })
+        .concat(generateSlotList(cal, entries, from, null));
+      cls.slots = buildSlots(list);
+      const now = {};
+      cls.slots.forEach(function (sl) { now[sl.key] = sl; });
+      Object.keys(cls.blocks).forEach(function (k) { if (!now[k]) delete cls.blocks[k]; });
+      cls.items.forEach(function (it) {
+        if (!it.pin || now[it.pin]) return;
+        const d = it.pin.split('#')[0];
+        const alt = cls.slots.find(function (sl) { return sl.date === d; });
+        if (alt) it.pin = alt.key; // sonst: Prüfung ohne Termin (wird angezeigt)
+      });
+      state.sick.forEach(function (e) {
+        if (Array.isArray(e.scope)) e.scope = e.scope.filter(function (r) { const p = r.split('|'); return p[0] !== cls.id || now[p[1]]; });
+      });
+      touched.push(cls);
+    });
+    state.timetable = { from: from, entries: tt.entries.map(function (e) { return { wd: e.wd, p: e.p, label: e.label, room: e.room || '' }; }), periods: tt.periods || null };
+    return touched;
   }
 
   function newClass(name) {
@@ -51,7 +180,9 @@
     return list.map(function (s) {
       if (!s.date) return { key: 'sep-' + uid(), date: null, n: 0, sep: s.label || '' };
       count[s.date] = (count[s.date] || 0) + 1;
-      return { key: s.date + '#' + count[s.date], date: s.date, n: count[s.date] };
+      const o = { key: s.date + '#' + count[s.date], date: s.date, n: count[s.date] };
+      if (s.p) o.p = s.p;
+      return o;
     });
   }
 
@@ -234,6 +365,7 @@
     uid, COLORS, RED, HL, FIELDS, FIELD_LABELS, STATUS_TO_COLOR, SICK_KINDS, AUTO, emptyState, newClass, newItem, itemEmpty, buildSlots,
     sickReason, sickHits, layout, findRow, placeItemAt, ensureItem, setColor, insertEmptyBefore, deleteItem,
     blockSlot, unblockSlot, movePin, trimItems, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,
+    defaultCalendar, freeOn, generateSlotList, applyTimetable, suggestClass, currentMapping, coursesOf, normName, addDaysIso, std: function (slot) { return slot.p || slot.n; },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;

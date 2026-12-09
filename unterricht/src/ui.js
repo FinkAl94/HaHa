@@ -102,9 +102,10 @@
   function emptyHtml() {
     return '<div class="empty"><h2>Willkommen</h2><p>Lade deinen Stoffverteilungsplan oder ein Backup dieser App (Excel-Datei).</p>' +
       '<button class="btn primary big" id="emptyImport">Excel-Datei einlesen</button>' +
+      '<p>oder</p><button class="btn big" id="emptyTT">Stundenplan als Bild einlesen</button>' +
       '<p class="muted small">Die Daten bleiben nur auf diesem Gerät. Sicherung und Austausch mit dem PC über „Excel exportieren“.</p></div>';
   }
-  function bindEmpty() { $('#emptyImport').onclick = pickFile; }
+  function bindEmpty() { $('#emptyImport').onclick = pickFile; $('#emptyTT').onclick = () => openTimetable(); }
 
   function statusClass(r) {
     if (r.type === 'sep') return 'sep';
@@ -116,7 +117,7 @@
     const s = r.slot, it = r.item;
     const isToday = s.date === today();
     let h = '<div class="row ' + statusClass(r) + (isToday ? ' today' : '') + (s.date < today() ? ' past' : '') + '" data-cls="' + c.id + '" data-key="' + esc(s.key) + '">';
-    h += '<div class="when">' + (withClass ? '<b class="cname">' + esc(c.name) + '</b>' : '<b>' + esc(dlabel(s.date)) + '</b>') + '<span>' + s.n + '. Std</span>' + (r.nr ? '<span class="nr">#' + r.nr + '</span>' : '') + '</div>';
+    h += '<div class="when">' + (withClass ? '<b class="cname">' + esc(c.name) + '</b>' : '<b>' + esc(dlabel(s.date)) + '</b>') + '<span>' + C.std(s) + '. Std</span>' + (r.nr ? '<span class="nr">#' + r.nr + '</span>' : '') + '</div>';
     h += '<div class="body">';
     if (r.blocked) {
       h += '<div class="thema">entfällt' + (r.blocked.reason ? ' – ' + esc(r.blocked.reason) : '') + '</div>';
@@ -214,7 +215,7 @@
       const sick = S.sick.filter((e) => e.date === d);
       body += '<div class="dayhead' + (d === today() ? ' istoday" id="anchorToday' : '') + '"><b>' + esc(dlabel(d)) + '</b>' + (sick.length ? '<span class="sickchip">' + esc(sick.map(C.sickReason).join(', ')) + '</span>' : '') + '<button class="mini" data-sickday="' + d + '">krank…</button></div>';
       if (!list.length) body += '<div class="muted small pad">kein Unterricht</div>';
-      list.sort((a, b) => a.c === b.c ? a.r.slot.n - b.r.slot.n : S.classes.indexOf(a.c) - S.classes.indexOf(b.c));
+      list.sort((a, b) => (a.r.slot.p && b.r.slot.p && a.r.slot.p !== b.r.slot.p) ? a.r.slot.p - b.r.slot.p : a.c === b.c ? a.r.slot.n - b.r.slot.n : S.classes.indexOf(a.c) - S.classes.indexOf(b.c));
       list.forEach((x) => {
         body += lessonCard(x.c, x.r, true);
         if (!x.r.blocked) { st.tot++; const col = x.r.item && x.r.item.color; if (col === 'dg' || col === 'or') st.dg++; else if (col === 'hg') st.hg++; else st.none++; if (x.r.item && x.r.item.todo) st.todo++; }
@@ -262,7 +263,7 @@
   }
   function scopeText(e) {
     if (!Array.isArray(e.scope)) return 'ganzer Tag';
-    return e.scope.map((ref) => { const p = ref.split('|'); const c = cls(p[0]); return c ? c.name + ' ' + p[1].split('#')[1] + '. Std' : null; }).filter(Boolean).join(', ') || 'keine Stunde';
+    return e.scope.map((ref) => { const p = ref.split('|'); const c = cls(p[0]); if (!c) return null; const sl = c.slots.find((x) => x.key === p[1]); return c.name + ' ' + (sl ? C.std(sl) : p[1].split('#')[1]) + '. Std'; }).filter(Boolean).join(', ') || 'keine Stunde';
   }
 
   // ---------- Dialog: Stunde bearbeiten ----------
@@ -394,13 +395,17 @@
         $('#kLessons').classList.toggle('hidden', !showL);
         if (multi && scope === 'some') { scope = 'day'; b.querySelectorAll('#kScope button').forEach((x) => x.classList.toggle('sel', x.dataset.s === 'day')); }
         if (showL) {
-          const ls = C.lessonsOnDate(S, d);
-          const prev = {}; b.querySelectorAll('#kLessons input').forEach((x) => prev[x.value] = x.checked);
-          $('#kLessons').innerHTML = ls.length ? ls.map((x) => {
+          const ls = C.lessonsOnDate(S, d).sort((p, q) => C.std(p.slot) - C.std(q.slot));
+          const prev = {}; b.querySelectorAll('#kLessons input[type=checkbox]').forEach((x) => prev[x.value] = x.checked);
+          const maxS = ls.reduce((m, x) => Math.max(m, C.std(x.slot)), 0);
+          let ab = '';
+          if (ls.length > 1) { ab = '<div class="abrow small">Ab der <select id="kAb"><option value="">…</option>'; for (let i = 1; i <= maxS; i++) ab += '<option>' + i + '</option>'; ab += '</select> Stunde alle wählen (z. B. Fortbildung ab Mittag)</div>'; }
+          $('#kLessons').innerHTML = ab + (ls.length ? ls.map((x) => {
             const r = C.findRow(C.layout(S, x.cls), x.slot.key);
             const t = r && r.item ? r.item.thema : (r && r.blocked ? 'entfällt' : '');
-            return '<label class="check"><input type="checkbox" value="' + esc(x.ref) + '"' + (prev[x.ref] ? ' checked' : '') + '> ' + esc(x.cls.name) + ' · ' + x.slot.n + '. Std <span class="muted">' + esc(t || '') + '</span></label>';
-          }).join('') : '<div class="muted small">An diesem Tag hast du laut Plan keinen Unterricht.</div>';
+            return '<label class="check"><input type="checkbox" data-p="' + C.std(x.slot) + '" value="' + esc(x.ref) + '"' + (prev[x.ref] ? ' checked' : '') + '> ' + esc(x.cls.name) + ' · ' + C.std(x.slot) + '. Std <span class="muted">' + esc(t || '') + '</span></label>';
+          }).join('') : '<div class="muted small">An diesem Tag hast du laut Plan keinen Unterricht.</div>');
+          const ka = $('#kAb'); if (ka) ka.onchange = () => { const v = +ka.value; if (v) b.querySelectorAll('#kLessons input[type=checkbox]').forEach((x) => { x.checked = +x.dataset.p >= v; }); };
         }
         const days = multi ? countWeekdays(d, to) : 1;
         const n = multi ? '' : C.lessonsOnDate(S, d).length;
@@ -446,6 +451,8 @@
       '<button class="btn primary" id="mExport">Excel exportieren (Backup)</button>' +
       '<div class="small muted">' + (last ? 'Letzter Export: ' + last.toLocaleDateString('de-DE') + ' ' + last.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : 'Noch kein Export.') + '</div>' +
       '<button class="btn" id="mImport">Excel einlesen (Stoffverteilungsplan oder Backup)</button>' +
+      '<button class="btn" id="mTT">Stundenplan (Bild einlesen, Klassen anlegen)</button>' +
+      '<button class="btn" id="mCal">Schuljahr und freie Tage</button>' +
       '<button class="btn" id="mClasses">Klassen verwalten</button>' +
       '<button class="btn" id="mHelp">Hilfe und Farben</button>' +
       '<button class="btn ghost danger" id="mReset">Alle Daten auf diesem Gerät löschen</button>' +
@@ -455,6 +462,8 @@
       $('#mExport', b).onclick = () => { closeSheet(); exportExcel(); };
       $('#mImport', b).onclick = () => { closeSheet(); pickFile(); };
       $('#mClasses', b).onclick = () => openClasses();
+      $('#mTT', b).onclick = () => openTimetable();
+      $('#mCal', b).onclick = () => openCalendar();
       $('#mHelp', b).onclick = () => openHelp();
       $('#mReset', b).onclick = () => {
         if (!confirm('Wirklich alle Klassen, Stunden und Krankheitseinträge auf diesem Gerät löschen? Vorher ein Backup exportieren!')) return;
@@ -497,6 +506,176 @@
       '<h3>Austausch mit dem PC</h3><p class="small">„Excel exportieren“ erzeugt eine Datei mit einem Blatt pro Klasse sowie den Blättern „Krankheit“ und „Kinder“. Am PC bearbeiten (Status über die Auswahlliste setzen) und über „Excel einlesen“ wieder laden. Beim Einlesen werden die Daten auf dem Handy ersetzt.</p>' +
       '<h3>Update der App</h3><p class="small">Erst „Excel exportieren“, dann alte App deinstallieren, neue installieren und das Backup über „Excel einlesen“ laden.</p>';
     openSheet(h, (b) => { b.querySelector('[data-close]').onclick = () => closeSheet(); });
+  }
+
+  // ---------- Stundenplan ----------
+  const WDN = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr'];
+  let TT = null; // Entwurf im Dialog
+  function ttDefaultFrom() {
+    const cal = S.calendar || C.defaultCalendar();
+    if (!S.classes.length) { const m = mondayOf(today()); return m < cal.start ? cal.start : m; }
+    return addDays(mondayOf(today()), 7);
+  }
+  function openTimetable(keep) {
+    if (!keep || !TT) {
+      const t = S.timetable;
+      TT = { entries: t ? t.entries.map((e) => Object.assign({}, e)) : [], periods: t && t.periods ? t.periods : null, ignored: [], warnings: [], from: ttDefaultFrom(), sel: null, map: {} };
+    }
+    const maxP = Math.max(10, TT.entries.reduce((m, e) => Math.max(m, e.p), 0));
+    const at = (wd, p) => TT.entries.find((e) => e.wd === wd && e.p === p);
+    const labels = []; TT.entries.forEach((e) => { if (e.label && labels.indexOf(e.label) < 0) labels.push(e.label); });
+    labels.sort();
+    let h = '<div class="sheethead"><div><b>Stundenplan</b></div><button class="x" data-close>×</button></div>';
+    h += '<p class="small">Foto oder Screenshot des Stundenplans (z. B. WebUntis, Wochenansicht) einlesen. Die Erkennung läuft offline auf dem Gerät. Danach bitte prüfen und bei Bedarf Felder antippen und korrigieren.</p>';
+    h += '<div class="btnrow"><button class="btn" id="tImg">Bild einlesen …</button></div><div id="tStatus" class="small muted pad"></div>';
+    if (TT.warnings.length) h += '<div class="ttwarn">' + TT.warnings.map(esc).join('<br>') + '</div>';
+    if (TT.ignored.length) h += '<div class="small muted">Nicht als Unterricht übernommen (Pausen, Aufsichten o. Ä.): ' + TT.ignored.map(esc).join(', ') + '</div>';
+    h += '<div class="ttwrap"><table class="tt"><tr><th></th>' + [1, 2, 3, 4, 5].map((w) => '<th>' + WDN[w] + '</th>').join('') + '</tr>';
+    for (let p = 1; p <= maxP; p++) {
+      const per = TT.periods && TT.periods.find((x) => x.n === p);
+      h += '<tr><th>' + p + (per ? '<small>' + esc(per.start) + '</small>' : '') + '</th>';
+      for (let w = 1; w <= 5; w++) {
+        const e = at(w, p), sel = TT.sel && TT.sel.wd === w && TT.sel.p === p;
+        h += '<td class="' + (e ? 'f' : '') + (sel ? ' sel' : '') + '" data-wd="' + w + '" data-p="' + p + '">' + (e ? esc(e.label) : '') + '</td>';
+      }
+      h += '</tr>';
+    }
+    h += '</table></div>';
+    if (TT.sel) {
+      const e = at(TT.sel.wd, TT.sel.p);
+      h += '<div class="ttedit"><label>' + WDN[TT.sel.wd] + ', ' + TT.sel.p + '. Stunde</label><input id="tLab" list="tLabs" value="' + esc(e ? e.label : '') + '" placeholder="z. B. 7a M (leer = frei)">' +
+        '<datalist id="tLabs">' + labels.map((l) => '<option value="' + esc(l) + '">').join('') + '</datalist>' +
+        '<div class="btnrow"><button class="btn primary" id="tOk">Übernehmen</button><button class="btn" id="tAbove"' + (TT.sel.p > 1 && at(TT.sel.wd, TT.sel.p - 1) ? '' : ' disabled') + '>wie darüber</button><button class="btn ghost danger" id="tClr">frei</button></div></div>';
+    } else h += '<p class="small muted">Feld antippen, um es zu bearbeiten.</p>';
+    if (labels.length) {
+      h += '<div class="seqhead">Zuordnung zu den Reitern</div>';
+      labels.forEach((l) => {
+        if (!TT.map[l]) {
+          const s = C.suggestClass(S, l);
+          const wasSkipped = !s && S.timetable && S.timetable.entries.some((e) => e.label === l) && S.classes.length;
+          TT.map[l] = s ? s.id : wasSkipped ? 'skip' : 'new';
+        }
+        const n = TT.entries.filter((e) => e.label === l).length;
+        h += '<div class="maprow"><div><b>' + esc(l) + '</b> <span class="muted small">' + n + ' Std./Woche</span></div><select data-map="' + esc(l) + '">' +
+          '<option value="new"' + (TT.map[l] === 'new' ? ' selected' : '') + '>neuer Reiter „' + esc(l.slice(0, 31)) + '“</option>' +
+          S.classes.map((c) => '<option value="' + c.id + '"' + (TT.map[l] === c.id ? ' selected' : '') + '>Reiter „' + esc(c.name) + '“</option>').join('') +
+          labels.filter((o) => o !== l && TT.map[o] === 'new').map((o) => '<option value="with:' + esc(o) + '"' + (TT.map[l] === 'with:' + o ? ' selected' : '') + '>zusammen mit „' + esc(o) + '“</option>').join('') +
+          '<option value="skip"' + (TT.map[l] === 'skip' ? ' selected' : '') + '>nicht übernehmen</option></select></div>';
+      });
+      h += '<label>Gilt ab</label><input type="date" id="tFrom" value="' + TT.from + '">';
+      h += '<p class="small muted">Ab diesem Datum werden die Termine der zugeordneten Reiter aus dem Stundenplan und dem Schuljahreskalender (Ferien, Feiertage) neu berechnet. Frühere Termine bleiben. Vorhandene Inhalte bleiben in ihrer Reihenfolge und rutschen auf die neuen Termine; Prüfungen behalten ihr Datum.</p>';
+      h += '<div class="btnrow"><button class="btn primary" id="tApply">Stundenplan übernehmen</button></div>';
+    }
+    openSheet(h, (b) => {
+      b.querySelector('[data-close]').onclick = () => closeSheet();
+      $('#tImg', b).onclick = () => { const f = $('#imgfile'); f.value = ''; f.click(); };
+      b.querySelectorAll('td[data-wd]').forEach((td) => td.onclick = () => { TT.sel = { wd: +td.dataset.wd, p: +td.dataset.p }; rerender(true); });
+      const setCell = (label) => {
+        const { wd, p } = TT.sel;
+        TT.entries = TT.entries.filter((e) => !(e.wd === wd && e.p === p));
+        if (label) { const prev = TT.entries.find((e) => e.label === label); TT.entries.push({ wd: wd, p: p, label: label, room: prev ? prev.room : '' }); }
+        TT.sel = null; rerender(false);
+      };
+      if ($('#tOk', b)) {
+        $('#tOk', b).onclick = () => setCell($('#tLab').value.trim());
+        $('#tClr', b).onclick = () => setCell('');
+        $('#tAbove', b).onclick = () => { const e = at(TT.sel.wd, TT.sel.p - 1); if (e) setCell(e.label); };
+        $('#tLab').onkeydown = (ev) => { if (ev.key === 'Enter') setCell($('#tLab').value.trim()); };
+      }
+      b.querySelectorAll('[data-map]').forEach((s) => s.onchange = () => {
+        const l = s.dataset.map; TT.map[l] = s.value;
+        if (s.value !== 'new') Object.keys(TT.map).forEach((o) => { if (TT.map[o] === 'with:' + l) TT.map[o] = 'new'; });
+        rerender(false);
+      });
+      if ($('#tFrom', b)) $('#tFrom', b).onchange = (ev) => { TT.from = ev.target.value; };
+      if ($('#tApply', b)) $('#tApply', b).onclick = applyTT;
+      function rerender(focus) {
+        const st = $('#sheetBody').scrollTop;
+        openTimetable(true);
+        $('#sheetBody').scrollTop = st;
+        if (focus && $('#tLab')) { $('#tLab').focus(); $('#tLab').scrollIntoView({ block: 'center' }); }
+      }
+    });
+  }
+  async function onImage(ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const st = (m) => { const el = $('#tStatus'); if (el) el.textContent = m; };
+    const btn = $('#tImg'); if (btn) btn.disabled = true;
+    try {
+      st('Bild wird vorbereitet …');
+      const r = await window.TTOCR.recognizeFile(file, st);
+      TT.entries = r.entries; TT.periods = r.periods && r.periods.length ? r.periods : TT.periods; TT.ignored = r.ignored || []; TT.warnings = r.warnings || []; TT.sel = null; TT.map = {};
+      openTimetable(true);
+      const n = {}; r.entries.forEach((e) => n[e.label] = 1);
+      toast(r.entries.length + ' Stunden in ' + Object.keys(n).length + ' Kursen erkannt – bitte prüfen');
+    } catch (e) {
+      st('Fehler: ' + (e && e.message ? e.message : e));
+      if (btn) btn.disabled = false;
+    }
+  }
+  function applyTT() {
+    const from = TT.from;
+    if (!from) { toast('Bitte „Gilt ab“ wählen'); return; }
+    const mapping = Object.assign({}, TT.map);
+    const ids = Object.keys(mapping).map((l) => mapping[l]);
+    const taken = S.classes.filter((c) => ids.indexOf(c.id) >= 0);
+    const msg = 'Stundenplan ab ' + C.fmtDate(from, true) + ' übernehmen?' + (taken.length ? '\nTermine ab diesem Datum werden neu berechnet in: ' + taken.map((c) => c.name).join(', ') : '');
+    if (!confirm(msg)) return;
+    const tt = { entries: TT.entries, periods: TT.periods };
+    closeSheet();
+    let n = 0;
+    const wasEmpty = !S.classes.length;
+    mutate('', () => {
+      const touched = C.applyTimetable(S, tt, from, mapping);
+      n = touched.length;
+      if (wasEmpty) V.tab = 'week';
+    });
+    TT = null;
+    toast(n + ' Reiter angelegt bzw. aktualisiert', true);
+  }
+
+  // ---------- Schuljahr und freie Tage ----------
+  function openCalendar() {
+    const cal = JSON.parse(JSON.stringify(S.calendar || C.defaultCalendar()));
+    const draw = () => {
+      cal.free.sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : 0);
+      let h = '<div class="sheethead"><div><b>Schuljahr und freie Tage</b></div><button class="x" data-close>×</button></div>';
+      h += '<div class="grid2"><div><label>Erster Schultag</label><input type="date" id="cStart" value="' + cal.start + '"></div><div><label>Letzter Schultag</label><input type="date" id="cEnd" value="' + cal.end + '"></div></div>';
+      h += '<div class="seqhead">Ferien und freie Tage</div>';
+      cal.free.forEach((f, i) => {
+        h += '<div class="sickrow"><div><b>' + esc(f.label) + '</b><div class="small muted">' + C.wd(f.from) + ' ' + C.fmtDate(f.from, true) + (f.to && f.to !== f.from ? ' – ' + C.wd(f.to) + ' ' + C.fmtDate(f.to, true) : '') + '</div></div><button class="btn ghost danger" data-delfree="' + i + '">Löschen</button></div>';
+      });
+      h += '<div class="grid2"><div><label>von</label><input type="date" id="cFrom"></div><div><label>bis (optional)</label><input type="date" id="cTo"></div></div>' +
+        '<label>Bezeichnung</label><input id="cLab" placeholder="z. B. Wandertag, Schulfest">' +
+        '<div class="btnrow"><button class="btn" id="cAdd">+ freien Tag hinzufügen</button></div>';
+      h += '<p class="small muted">Vorbelegt: Bayern 2026/27. Gilt für Reiter, die aus dem Stundenplan erzeugt wurden: Termine ab dieser Woche werden beim Speichern neu berechnet. Aus dem Stoffverteilungsplan eingelesene Reiter behalten ihre Termine; dort einzelne Stunden über Rot („entfällt“) streichen.</p>';
+      h += '<div class="btnrow"><button class="btn primary" id="cSave">Speichern</button></div>';
+      openSheet(h, (b) => {
+        b.querySelector('[data-close]').onclick = () => closeSheet();
+        $('#cStart').onchange = (e) => { cal.start = e.target.value || cal.start; };
+        $('#cEnd').onchange = (e) => { cal.end = e.target.value || cal.end; };
+        b.querySelectorAll('[data-delfree]').forEach((x) => x.onclick = () => { cal.free.splice(+x.dataset.delfree, 1); draw(); });
+        $('#cAdd').onclick = () => {
+          const f = $('#cFrom').value, t = $('#cTo').value || f, l = $('#cLab').value.trim();
+          if (!f || !l) { toast('Bitte Datum und Bezeichnung eintragen'); return; }
+          cal.free.push({ from: f, to: t < f ? f : t, label: l }); draw();
+        };
+        $('#cSave').onclick = () => {
+          if (cal.end <= cal.start) { toast('Das Ende muss nach dem Beginn liegen'); return; }
+          closeSheet();
+          mutate('Kalender gespeichert', () => {
+            S.calendar = cal;
+            const tt = S.timetable;
+            if (tt && tt.entries.length) {
+              const m = mondayOf(today());
+              C.applyTimetable(S, tt, tt.from > m ? tt.from : m, C.currentMapping(S, tt));
+            }
+          });
+        };
+      });
+    };
+    draw();
   }
 
   // ---------- Import / Export ----------
@@ -581,11 +760,12 @@
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.1';
+  const VERSION = '1.2';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;
     $('#file').onchange = onFile;
+    $('#imgfile').onchange = onImage;
     $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
     render();
     if (V.tab !== 'sick') scrollToday();

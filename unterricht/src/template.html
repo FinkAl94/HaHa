@@ -121,6 +121,19 @@ details.more summary{color:var(--muted);font-size:14px;padding:6px 0}
 .seg button{flex:1;border:0;background:#fff;padding:10px 6px;font-size:14.5px;color:var(--ink)}
 .seg button+button{border-left:1px solid #cfd5db}
 .seg button.sel{background:var(--accent);color:#fff;font-weight:600}
+.ttwrap{overflow-x:auto;margin:8px -4px}
+table.tt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12.5px}
+table.tt th{font-weight:600;color:var(--muted);padding:4px 2px;font-size:12px}
+table.tt th small{display:block;font-weight:400;font-size:10px}
+table.tt tr th:first-child{width:38px}
+table.tt td{border:1px solid var(--line);height:38px;padding:2px 3px;text-align:center;word-break:break-word;line-height:1.15;cursor:pointer}
+table.tt td.f{background:#e3f0fb;color:var(--ink)}
+table.tt td.sel{outline:3px solid var(--accent);outline-offset:-3px}
+.ttedit{background:#f6f8fa;border-radius:12px;padding:4px 12px 12px;margin:8px 0}
+.maprow{display:flex;flex-direction:column;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}
+.abrow{padding:6px 4px}
+.abrow select{width:auto;display:inline-block;padding:4px 8px;margin:0 4px}
+.ttwarn{background:#fff3e0;border-radius:8px;padding:8px 10px;font-size:13.5px;margin:6px 0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .check{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);font-weight:400;padding:8px 4px;border-bottom:1px solid var(--line);margin:0}
 .check input{width:22px;height:22px;flex:0 0 22px}
@@ -144,6 +157,7 @@ h3{font-size:16px;margin:18px 0 4px}
 <div id="sheet"><div id="sheetBody"></div></div>
 <div id="toast"></div>
 <div id="busy">Einen Moment …</div>
+<input type="file" id="imgfile" accept="image/*" hidden>
 <input type="file" id="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12" hidden>
 <!--LIBS-->
 </body>

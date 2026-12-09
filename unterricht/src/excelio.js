@@ -3,7 +3,8 @@
   'use strict';
   const Core = (typeof module !== 'undefined' && module.exports) ? require('./core.js') : root.Core;
 
-  const RESERVED = ['Hinweise', 'Krankheit', 'Kinder', 'Dateneingabe', 'Schultage'];
+  const RESERVED = ['Hinweise', 'Krankheit', 'Kinder', 'Dateneingabe', 'Schultage', 'Stundenplan', 'Schuljahr'];
+  const WDN = ['Mo', 'Di', 'Mi', 'Do', 'Fr'];
   const HEAD = ['Nr.', 'Datum', 'Tag', 'Std.', 'Sequenz', 'Thema', 'To-Do', 'Material', 'Notizen', 'Status', 'Ausfallgrund'];
   const FCOL = { seq: 5, thema: 6, todo: 7, material: 8, notes: 9 }; // Spalten der Textfelder im Export
   const STATUS_LIST = ['fertig', 'in Arbeit', 'markiert', 'Prüfung', 'entfällt', 'ohne Termin'];
@@ -290,7 +291,7 @@
     const h = findHeader(ws, ['Datum', 'Thema', 'Status']);
     if (!h) return null;
     const M = h.map; const col = function (n) { return M[norm(n)] || 0; };
-    const C = { date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund') };
+    const C = { std: col('Std'), date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund') };
     // Statusfarbe nur aus den Randspalten (Nr., Datum, Tag, Std.); Textfelder tragen Hervorhebungen
     const statusCols = [col('Nr'), C.date, col('Tag'), col('Std')].filter(Boolean);
     const slotList = [], info = [], over = [];
@@ -316,7 +317,8 @@
         else if (cl) st = { dg: 'fertig', hg: 'in arbeit', ge: 'markiert', or: 'prüfung' }[cl];
       }
       const reason = get(C.reason);
-      slotList.push({ date: date, label: '' });
+      const pv = C.std ? parseInt(get(C.std), 10) : NaN;
+      slotList.push({ date: date, label: '', p: pv > 0 && pv < 20 ? pv : undefined });
       info.push({ status: st, reason: reason, content: content, hasContent: hasContent });
     }
     const cls = Core.newClass(ws.name);
@@ -363,7 +365,10 @@
           const m = p.trim().match(/^(.*\S)\s+(\d+)\.?\s*Std\.?$/i);
           if (!m) return;
           const cls = byName[m[1].toLowerCase()];
-          if (cls) refs.push(cls.id + '|' + date + '#' + (+m[2]));
+          if (!cls) return;
+          const x = +m[2];
+          const sl = cls.slots.find(function (s) { return s.date === date && s.p === x; }) || cls.slots.find(function (s) { return s.date === date && !s.p && s.n === x; });
+          if (sl) refs.push(cls.id + '|' + sl.key);
         });
         if (refs.length) e.scope = refs;
       }
@@ -383,6 +388,11 @@
         const ws = wb.getWorksheet(name);
         if (ws) state.classes.push(importLegacySheet(wb, ws, theme));
       });
+      const notes = schoolDayNotes(wb);
+      Object.keys(notes).sort().forEach(function (d) {
+        if (!Core.freeOn(state.calendar, d)) state.calendar.free.push({ from: d, to: d, label: notes[d] });
+      });
+      state.calendar.free.sort(function (a, b) { return a.from < b.from ? -1 : 1; });
       return { format: format, state: state };
     }
     wb.eachSheet(function (ws) {
@@ -396,6 +406,45 @@
     }
     const sick = wb.getWorksheet('Krankheit');
     if (sick) importSick(sick, state);
+    const sj = wb.getWorksheet('Schuljahr');
+    if (sj) {
+      const cal = { start: null, end: null, free: [] };
+      for (let r = 2; r <= sj.rowCount; r++) {
+        const row = sj.getRow(r);
+        const a = cellDate(row.getCell(1).value), b = cellDate(row.getCell(2).value), t = txt(row.getCell(3).value);
+        if (!a) continue;
+        if (/schuljahresbeginn/i.test(t)) cal.start = a;
+        else if (/schuljahresende/i.test(t)) cal.end = a;
+        else cal.free.push({ from: a, to: b && b >= a ? b : a, label: t || 'frei' });
+      }
+      if (cal.start && cal.end) state.calendar = cal;
+    }
+    const sp = wb.getWorksheet('Stundenplan');
+    if (sp) {
+      const entries = [];
+      for (let r = 2; r <= sp.rowCount; r++) {
+        const row = sp.getRow(r);
+        const p = parseInt(txt(row.getCell(1).value) || row.getCell(1).value, 10);
+        if (!(p > 0)) continue;
+        for (let d = 1; d <= 5; d++) { const t = txt(row.getCell(d + 1).value); if (t) entries.push({ wd: d, p: p, label: t, room: '' }); }
+      }
+      if (entries.length) state.timetable = { from: cellDate(sp.getCell('I1').value) || (state.calendar && state.calendar.start), entries: entries };
+    }
+    // Zuordnung Kurs -> Reiter (Tabelle im Blatt „Stundenplan“, sonst über den Namen)
+    if (state.timetable) {
+      let found = false;
+      if (sp && txt(sp.getCell('H4').value) === 'Kurs') {
+        for (let r = 5; r <= sp.rowCount; r++) {
+          const k = txt(sp.getCell('H' + r).value), n = txt(sp.getCell('I' + r).value);
+          if (!k || !n) continue;
+          const c = state.classes.find(function (x) { return x.name === n; }) || state.classes.find(function (x) { return Core.normName(x.name) === Core.normName(n); });
+          if (c) { c.courses = (c.courses || []).concat([k]); c.course = c.courses[0]; found = true; }
+        }
+      }
+      if (!found) state.classes.forEach(function (c) {
+        state.timetable.entries.forEach(function (e) { if (!c.courses && Core.normName(e.label) === Core.normName(c.name)) { c.courses = [e.label]; c.course = e.label; } });
+      });
+    }
     return { format: format, state: state };
   }
 
@@ -451,7 +500,8 @@
       ['Wichtig: Eine Zeile mit Status „entfällt“ hat keinen eigenen Inhalt. Wenn du am PC eine Stunde auf „entfällt“ setzt, rutscht ihr Inhalt beim Einlesen automatisch nach hinten.'],
       ['Zeilen ohne Datum (z. B. Ferien) sind Trennzeilen.'],
       ['Die Statusfarbe steht in den Spalten Nr. bis Std. und bei Status. Die Textfelder (Sequenz, Thema, To-Do, Material, Notizen) kannst du zusätzlich einzeln einfärben, um etwas hervorzuheben: Rot, Grün, Gelb, Blau oder Violett (Zellfarbe).'],
-      ['Spalten „Nr.“, „Tag“ und „Std.“ werden beim Einlesen neu berechnet.'],
+      ['„Std.“ ist die Unterrichtsstunde laut Stundenplan (z. B. 3 = 3. Stunde). „Nr.“ und „Tag“ werden beim Einlesen neu berechnet.'],
+      ['Blatt „Stundenplan“: Raster Mo–Fr × Stunde mit „Klasse Fach“. Blatt „Schuljahr“: Beginn, Ende und freie Tage (Ferien, Feiertage, Wandertage). Beide werden beim Einlesen übernommen; neue Termine erzeugt aber nur die App (Menü → Stundenplan).'],
     ];
     lines.forEach(function (l) { hi.addRow(l); });
     hi.getCell('A1').font = { bold: true, size: 14 };
@@ -486,12 +536,12 @@
           const reason = r.blocked.reason + (auto ? ' ' + Core.AUTO : '');
           if (r.conflict) {
             const it = r.conflict;
-            vals = ['', xDate(s.date), Core.wd(s.date), s.n, it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason];
+            vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason];
             hlItem = it;
-          } else vals = ['', xDate(s.date), Core.wd(s.date), s.n, '', '', '', '', '', 'entfällt', reason];
+          } else vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), '', '', '', '', '', 'entfällt', reason];
         } else {
           const it = r.item || {};
-          vals = [r.nr, xDate(s.date), Core.wd(s.date), s.n, it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', ''];
+          vals = [r.nr, xDate(s.date), Core.wd(s.date), Core.std(s), it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', ''];
           hlItem = r.item;
         }
         hlCells(ws.addRow(vals), hlItem);
@@ -534,8 +584,9 @@
       if (Array.isArray(e.scope)) {
         um = e.scope.map(function (ref) {
           const p = ref.split('|'); const cls = byId[p[0]]; if (!cls) return null;
-          const n = p[1].split('#')[1];
-          return cls.name + ' ' + n + '. Std';
+          const sl = cls.slots.find(function (s) { return s.key === p[1]; });
+          if (!sl) return null;
+          return cls.name + ' ' + Core.std(sl) + '. Std';
         }).filter(Boolean).join('; ');
       }
       const row = ks.addRow([xDate(e.date), Core.wd(e.date), Core.SICK_KINDS[e.kind] || 'krank', e.kind === 'kind' ? e.child : '', um, e.note || '']);
@@ -544,6 +595,47 @@
     ks.dataValidations.add('C2:C1000', { type: 'list', allowBlank: true, showErrorMessage: false, formulae: ['"krank,Kind krank,Sonstiges"'] });
     ks.getCell('H1').value = 'Umfang: „ganzer Tag“ oder einzelne Stunden, z. B. „5Gb_M 2. Std; 6Ga_M 1. Std“ (Blattname + wievielte Stunde der Klasse an dem Tag).';
     ks.getCell('H1').font = { italic: true, color: { argb: 'FF616161' } };
+
+    // Stundenplan
+    const tt = state.timetable;
+    const sp = wb.addWorksheet('Stundenplan');
+    sp.columns = [{ header: 'Std.', width: 6 }].concat(WDN.map(function (d) { return { header: d, width: 18 }; }));
+    headStyle(sp.getRow(1));
+    let maxP = 0;
+    if (tt) tt.entries.forEach(function (e) { if (e.p > maxP) maxP = e.p; });
+    maxP = Math.max(maxP, 10);
+    for (let p = 1; p <= maxP; p++) {
+      const row = [p];
+      for (let d = 1; d <= 5; d++) {
+        const e = tt ? tt.entries.find(function (x) { return x.wd === d && x.p === p; }) : null;
+        row.push(e ? e.label : '');
+      }
+      const r = sp.addRow(row);
+      r.eachCell({ includeEmpty: true }, function (c) { c.border = border; });
+    }
+    sp.getCell('H1').value = 'Gilt ab';
+    sp.getCell('I1').value = tt && tt.from ? xDate(tt.from) : null;
+    sp.getCell('I1').numFmt = 'dd.mm.yyyy';
+    sp.getCell('H2').value = 'Eintrag je Zelle: „Klasse Fach“ wie in der App, z. B. „6Ga M“. Leere Zelle = frei.';
+    sp.getCell('H2').font = { italic: true, color: { argb: 'FF616161' } };
+    // Zuordnung Kurs -> Reiter
+    sp.getCell('H4').value = 'Kurs'; sp.getCell('I4').value = 'Reiter';
+    ['H4', 'I4'].forEach(function (a) { const c = sp.getCell(a); c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF37474F' } }; c.border = border; });
+    let mr = 5;
+    state.classes.forEach(function (c) {
+      Core.coursesOf(c).forEach(function (k) { sp.getCell('H' + mr).value = k; sp.getCell('I' + mr).value = c.name; mr++; });
+    });
+    sp.getColumn(8).width = 22; sp.getColumn(9).width = 22;
+
+    // Schuljahr
+    const cal = state.calendar || Core.defaultCalendar();
+    const sj = wb.addWorksheet('Schuljahr');
+    sj.columns = [{ header: 'von', width: 12 }, { header: 'bis', width: 12 }, { header: 'Bezeichnung', width: 34 }];
+    headStyle(sj.getRow(1));
+    const addD = function (a, b, t) { const r = sj.addRow([a ? xDate(a) : null, b ? xDate(b) : null, t]); r.getCell(1).numFmt = 'dd.mm.yyyy'; r.getCell(2).numFmt = 'dd.mm.yyyy'; };
+    addD(cal.start, null, 'Schuljahresbeginn');
+    addD(cal.end, null, 'Schuljahresende');
+    cal.free.forEach(function (f) { addD(f.from, f.to || f.from, f.label); });
 
     const kd = wb.addWorksheet('Kinder');
     kd.columns = [{ header: 'Name', width: 24 }];
