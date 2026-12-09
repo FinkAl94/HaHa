@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NdhcM4iBUUusjDLrx78JzDfks95lQvKOQHt8HCKP7tc='; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6oERKmcke3LGfZl/qiDyjmcJISC08p3fc42glqSWH3k='; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -220,11 +220,13 @@ fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width:
 .swatches input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Bottom nav */
-.tabbar { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; padding-block: 6px 8px; border-top: 1px solid var(--line); background: var(--bg); margin-inline: -16px; padding-inline: 8px; }
+.tabbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; padding-block: 6px 8px; border-top: 1px solid var(--line); background: var(--bg); margin-inline: -16px; padding-inline: 8px; }
 .tab { border: 0; background: transparent; display: grid; justify-items: center; gap: 2px; padding: 6px 2px; font-size: .7rem; font-weight: 600; color: var(--muted); cursor: pointer; border-radius: 10px; }
 .tab svg { width: 22px; height: 22px; }
+.tab { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 359px) { .tab { font-size: .6rem; } .fab { width: 50px; height: 50px; } }
 .tab[aria-current="page"] { color: var(--accent); }
-.fab { justify-self: center; width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; box-shadow: var(--shadow); margin-top: -18px; }
+.fab { justify-self: center; margin-inline: 4px; width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; box-shadow: var(--shadow); margin-top: -18px; }
 .fab svg { width: 26px; height: 26px; }
 
 /* Sheet */
@@ -324,6 +326,13 @@ textarea.paste { font-family: var(--font-body); font-size: .9rem; height: 210px;
 .hc-share { display: block; font-weight: 500; font-size: .78rem; color: var(--ink-2); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .imp .flag .hc-flags { display: flex; gap: 14px; flex-wrap: wrap; flex-basis: 100%; }
 .imp .flag .hc-flag { font-weight: 600; color: var(--ink); }
+.sk-people { display: grid; gap: 4px; }
+.sk-person { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 6px 0; }
+.sk-meter { grid-column: 2; display: grid; gap: 4px; }
+.sk-meter .track { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.sk-meter .track i { display: block; height: 100%; border-radius: 4px; }
+.sk-meter small { font-size: .8rem; font-variant-numeric: tabular-nums; }
+.sk-rows { border: 1px solid var(--line); }
 .import-cta { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; font-size: .88rem; color: var(--ink-2); }
 </style>
 
@@ -353,6 +362,7 @@ textarea.paste { font-family: var(--font-body); font-size: .9rem; height: 210px;
     <button class="tab" data-view="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Buchungen</button>
     <button class="tab" data-view="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.2 15.9A10 10 0 1 1 8 2.8"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>Auswertung</button>
     <button class="fab" id="addBtn" aria-label="Neue Buchung"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="tab" data-view="sick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>Krankheit</button>
     <button class="tab" data-view="cats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>Verwalten</button>
     <button class="tab" data-view="backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>Backup</button>
   </nav>
@@ -463,7 +473,7 @@ const S = {
   locked: false, hiddenAt: 0,
 };
 S.locked = !!getLock();
-try { const v = localStorage.getItem(LOCAL_KEY + '.view'); if (['list', 'stats', 'cats', 'backup'].includes(v)) S.view = v; } catch {}
+try { const v = localStorage.getItem(LOCAL_KEY + '.view'); if (['list', 'stats', 'sick', 'cats', 'backup'].includes(v)) S.view = v; } catch {}
 
 const catSort = (a, b) => (!!a.locked - !!b.locked) || a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
 const cats = () => (Array.isArray(S.settings.categories) && S.settings.categories.length ? S.settings.categories : DEFAULT_CATS).slice().sort(catSort);
@@ -739,6 +749,7 @@ function draw() {
   $('#periodLabel').innerHTML = esc(periodLabel()) + (rt ? `<small class="range">${esc(rt)}</small>` : '');
   $('#prevBtn').disabled = $('#nextBtn').disabled = S.period.kind === 'all';
   const curTab = ['tax', 'health'].includes(S.view) ? 'stats' : S.view;
+  $('#addBtn').setAttribute('aria-label', S.view === 'sick' ? 'Krankheitstag eintragen' : 'Neue Buchung');
   $$('.tab').forEach(t => { if (t.dataset.view === curTab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
 
   const main = $('#main');
@@ -748,6 +759,7 @@ function draw() {
   else if (S.view === 'cats') main.innerHTML = viewCats();
   else if (S.view === 'tax') main.innerHTML = viewTax();
   else if (S.view === 'health') main.innerHTML = viewHealth();
+  else if (S.view === 'sick') main.innerHTML = viewSick();
   else main.innerHTML = viewBackup();
   main.scrollTop = scroll;
 }
@@ -1225,6 +1237,257 @@ async function exportHealthCsv() {
   await offerFile(`krankenkasse-${y}.csv`, '﻿' + lines.join('\r\n'), 'CSV-Export Krankenkasse');
 }
 
+/* ---------- Krankheitstage ----------
+   Kept in the settings document, so they travel with the account, the backup and the reset:
+   people = the children [{ id, name, slot, quota }], sick = one record per person and day [{ id, date, who, home }].
+   who is 'me' or a child's id; home (children only) says whether I stayed at home to look after the child.
+   The quota is the number of care days per calendar year the user enters for a child; the app has no built-in values. */
+const ME = 'me';
+const people = () => Array.isArray(S.settings.people) ? S.settings.people : [];
+const sickDays = () => Array.isArray(S.settings.sick) ? S.settings.sick : [];
+const personList = () => [{ id: ME, name: 'Ich', slot: 6 }].concat(people());
+const personMap = () => new Map(personList().map(p => [p.id, p]));
+const personFor = (map, id) => map.get(id) || { id, name: 'Unbekannt', slot: -1 };
+const tage = n => `${n} ${n === 1 ? 'Tag' : 'Tage'}`;
+const isoAdd = (iso, n) => { const d = new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8) + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const isWeekend = iso => { const g = new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8)).getDay(); return g === 0 || g === 6; };
+const sickLabel = r => r.who === ME ? 'Ich bin krank' : r.home ? 'Krank · ich bleibe daheim' : 'Krank · ich arbeite';
+const sickSort = (a, b) => b.date.localeCompare(a.date) || (a.who === ME ? -1 : b.who === ME ? 1 : 0);
+const thermo = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>';
+
+function sickRow(r, map) {
+  const p = personFor(map, r.who);
+  return `<button class="row" data-sick="${esc(r.id)}">
+    <span class="cat-dot" style="background:${colorOf(p)}">${esc(p.name.charAt(0).toUpperCase())}</span>
+    <span class="row-main"><b>${esc(p.name)}</b><small>${esc(sickLabel(r))}</small></span>
+    <span></span>
+  </button>`;
+}
+function sickStats(y) {
+  const list = sickDays().filter(r => r.date.startsWith(y + '-')).sort(sickSort);
+  const per = new Map();
+  for (const r of list) { const s = per.get(r.who) || { sick: 0, home: 0 }; s.sick++; if (r.who !== ME && r.home) s.home++; per.set(r.who, s); }
+  const absent = new Set(list.filter(r => r.who === ME || r.home).map(r => r.date)).size;
+  return { list, per, absent };
+}
+function viewSick() {
+  if (!S.loaded) return loadingBlock();
+  if (S.sickYear === undefined) {
+    const cy = new Date().getFullYear(), yrs = sickDays().map(r => +r.date.slice(0, 4));
+    S.sickYear = !yrs.length || yrs.includes(cy) ? cy : Math.max(...yrs);
+  }
+  const y = S.sickYear, { list, per, absent } = sickStats(y), map = personMap(), kids = people();
+  const today = todayISO(), todays = sickDays().filter(r => r.date === today).sort(sickSort);
+  const chev = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+  const todayCard = `<section class="card">
+    <div class="card-head"><h2>Heute</h2><span class="muted small">${esc(fmtDay(today))}</span></div>
+    ${todays.length ? `<div class="rows sk-rows">${todays.map(r => sickRow(r, map)).join('')}</div>` : '<p class="muted small" style="margin:0">Für heute ist nichts eingetragen.</p>'}
+    <button class="btn primary" data-sick-new>${thermo}Krankheitstag eintragen</button>
+  </section>`;
+  const personBlock = p => {
+    const s = per.get(p.id) || { sick: 0, home: 0 };
+    let sub, meter = '';
+    if (p.id === ME) sub = `${tage(s.sick)} krank`;
+    else {
+      sub = `${tage(s.sick)} krank · ${tage(s.home)} daheim betreut`;
+      const q = Number.isInteger(p.quota) && p.quota > 0 ? p.quota : 0;
+      if (q) {
+        const left = q - s.home;
+        meter = `<div class="sk-meter"><span class="track"><i style="width:${Math.min(100, s.home / q * 100).toFixed(1)}%;background:${left < 0 ? 'var(--neg)' : colorOf(p)}"></i></span>
+          <small class="${left < 0 ? 'neg' : 'muted'}">${s.home} von ${q} Betreuungstagen · ${left < 0 ? `${tage(-left)} über dem Kontingent` : `noch ${tage(left)}`}</small></div>`;
+      }
+    }
+    return `<div class="sk-person">
+      <span class="cat-dot" style="background:${colorOf(p)}">${esc(p.name.charAt(0).toUpperCase())}</span>
+      <span class="row-main"><b>${esc(p.name)}</b><small>${sub}</small></span>
+      ${meter}
+    </div>`;
+  };
+  const kidsHint = (kids.length ? '' : `<p class="muted small" style="margin:0">Lege deine Kinder an, dann kannst du auch ihre Krankheitstage eintragen und Betreuungstage zählen. Du kannst beliebig viele Kinder anlegen.</p>`)
+    + `<button class="add-link" data-person-new>+ Kind hinzufügen</button>`;
+  const yearCard = `<section class="card">
+    <div class="period-nav">
+      <button class="icon-btn" data-sick-year="-1" aria-label="Vorheriges Jahr">${chev('M15 18l-6-6 6-6')}</button>
+      <strong>Krankheitstage ${y}<small class="range">Kalenderjahr, 1.1. bis 31.12.</small></strong>
+      <button class="icon-btn" data-sick-year="1" aria-label="Nächstes Jahr">${chev('M9 18l6-6-6-6')}</button>
+    </div>
+    <div class="sk-people">${personList().map(personBlock).join('')}</div>
+    <div class="kv"><span>Fehltage bei der Arbeit (selbst krank oder Kind betreut)</span><b>${tage(absent)}</b></div>
+    ${kidsHint}
+    <button class="btn secondary" id="sickCsv" ${list.length ? '' : 'disabled'}>Liste ${y} als CSV exportieren</button>
+  </section>`;
+  const grp = new Map(); for (const r of list) { if (!grp.has(r.date)) grp.set(r.date, []); grp.get(r.date).push(r); }
+  let body = '';
+  for (const [date, items] of grp) body += `<section class="day"><div class="day-head"><span>${fmtDay(date)}</span></div><div class="rows">${items.map(r => sickRow(r, map)).join('')}</div></section>`;
+  return todayCard + yearCard + (list.length ? `<div><h2 class="hc-sub">Alle Einträge ${y}</h2></div>${body}`
+    : `<div class="card empty"><strong>Keine Krankheitstage ${y}</strong><p>Tippe auf „Krankheitstag eintragen“ oder unten auf +.</p></div>`);
+}
+
+function openSick(existing) {
+  const isNew = !existing, r = existing || { date: todayISO(), who: ME, home: true };
+  const map = personMap(), list = personList();
+  if (!map.has(r.who)) list.push(personFor(map, r.who));
+  const chips = list.map(p => `<label class="chip"><input type="${isNew ? 'checkbox' : 'radio'}" name="who" value="${esc(p.id)}" ${p.id === r.who ? 'checked' : ''}><span><i style="background:${colorOf(p)}"></i>${esc(p.name)}</span></label>`).join('');
+  openSheet(`<div class="sheet-head"><h2>${isNew ? 'Krankheitstag eintragen' : 'Eintrag bearbeiten'}</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+  <form id="sickForm" class="stack" novalidate>
+    <fieldset><legend class="lbl">Wer ist krank?</legend><div class="chips">${chips}</div>
+      ${isNew ? '<button type="button" class="add-link" id="sickAddKid" style="justify-self:start;padding:7px 12px">+ Kind hinzufügen</button>' : ''}</fieldset>
+    <fieldset id="homeRow"><legend class="lbl">Kind krank, und du?</legend>
+      <div class="seg" role="radiogroup" aria-label="Betreuung" style="justify-self:start;flex-wrap:wrap">
+        <label><input type="radio" name="home" value="1" ${r.home !== false ? 'checked' : ''}><span>Ich bleibe daheim</span></label>
+        <label><input type="radio" name="home" value="0" ${r.home === false ? 'checked' : ''}><span>Ich arbeite</span></label></div></fieldset>
+    ${isNew ? `<div class="two">
+      <label class="field"><span class="lbl">Von</span><input type="date" id="s-from" value="${esc(r.date)}" required></label>
+      <label class="field"><span class="lbl">Bis (optional)</span><input type="date" id="s-to" value=""></label></div>
+      <label class="check" id="wkRow" hidden><input type="checkbox" id="s-wk"><span>Samstag und Sonntag mit eintragen</span></label>`
+    : `<label class="field"><span class="lbl">Datum</span><input type="date" id="s-from" value="${esc(r.date)}" required></label>`}
+    <p class="hint" id="sickHint" hidden></p>
+    <p class="err" id="sickErr" hidden></p>
+    <div class="actions">${isNew ? '' : '<button type="button" class="btn danger-ghost" id="sickDel">Löschen</button>'}<button class="btn primary" type="submit">Speichern</button></div>
+  </form>`);
+  const form = $('#sickForm'), err = $('#sickErr');
+  const whos = () => $$('input[name="who"]:checked', form).map(i => i.value);
+  const dates = () => {
+    const from = $('#s-from').value, to = isNew ? $('#s-to').value : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
+    if (!to) return [from];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return null;
+    const out = [], wk = $('#s-wk').checked;
+    for (let d = from, i = 0; d <= to && i < 367; d = isoAdd(d, 1), i++) if (wk || !isWeekend(d)) out.push(d);
+    return out;
+  };
+  const update = () => {
+    const w = whos();
+    $('#homeRow').hidden = !w.some(id => id !== ME);
+    if (!isNew) return;
+    const to = $('#s-to').value, h = $('#sickHint');
+    $('#wkRow').hidden = !to;
+    const ds = dates();
+    if (!to || !ds) { h.hidden = !to; h.textContent = to ? 'Das Bis-Datum muss am oder nach dem Von-Datum liegen.' : ''; return; }
+    const have = new Set(sickDays().map(x => x.date + '|' + x.who));
+    const dup = ds.reduce((n, d) => n + w.filter(id => have.has(d + '|' + id)).length, 0);
+    h.textContent = ds.length ? `Trägt ${tage(ds.length)} ein${ds.length > 1 ? `, vom ${fmtShort(ds[0])} bis ${fmtShort(ds[ds.length - 1])}` : ''}${$('#s-wk').checked ? '' : ', ohne Wochenenden'}${w.length > 1 ? `, je Person` : ''}.${dup ? ` ${dup} ${dup === 1 ? 'Eintrag ist' : 'Einträge sind'} schon vorhanden und ${dup === 1 ? 'wird' : 'werden'} aktualisiert.` : ''}`
+      : 'Im gewählten Zeitraum liegen nur Wochenendtage.';
+    h.hidden = false;
+  };
+  update();
+  form.addEventListener('change', update);
+  const addKid = $('#sickAddKid'); if (addKid) addKid.addEventListener('click', () => openPerson(null, () => openSick(null)));
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const fail = m => { err.textContent = m; err.hidden = false; };
+    const w = whos(), ds = dates();
+    if (!w.length) return fail('Bitte wähle, wer krank ist.');
+    if (!ds) return fail('Bitte ein gültiges Datum wählen.');
+    if (!ds.length) return fail('Im gewählten Zeitraum liegen nur Wochenendtage.');
+    if (ds.length > 366) return fail('Bitte höchstens ein Jahr auf einmal eintragen.');
+    const home = form.home.value === '1';
+    const recs = [];
+    for (const d of ds) for (const id of w) recs.push({ date: d, who: id, ...(id === ME ? {} : { home }) });
+    const keys = new Set(recs.map(x => x.date + '|' + x.who));
+    const old = new Map(sickDays().map(x => [x.date + '|' + x.who, x]));
+    // records on the same day for the same person are replaced, so a day counts only once
+    const rest = sickDays().filter(x => !keys.has(x.date + '|' + x.who) && x.id !== r.id);
+    const add = recs.map((x, i) => ({ id: (!isNew && i === 0 ? r.id : (old.get(x.date + '|' + x.who) || {}).id) || newId(), ...x }));
+    form.querySelector('[type=submit]').disabled = true;
+    await store.putSettings({ sick: rest.concat(add) });
+    closeSheet();
+    toast(isNew ? (add.length === 1 ? 'Krankheitstag eingetragen. Gute Besserung!' : `${add.length} Einträge gespeichert. Gute Besserung!`) : 'Änderung gespeichert.');
+  });
+  const del = $('#sickDel');
+  if (del) del.addEventListener('click', async () => {
+    if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = 'Wirklich löschen?'; return; }
+    del.disabled = true;
+    await store.putSettings({ sick: sickDays().filter(x => x.id !== r.id) });
+    closeSheet(); toast('Eintrag gelöscht.');
+  });
+}
+
+async function exportSickCsv() {
+  const y = S.sickYear || new Date().getFullYear(), { list, per, absent } = sickStats(y), map = personMap();
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = ['Datum;Wochentag;Person;Art;Fehltag Arbeit'];
+  for (const r of list.slice().reverse()) {
+    const [yy, mm, dd] = r.date.split('-');
+    const wd = WEEKDAYS[new Date(+yy, +mm - 1, +dd).getDay()];
+    lines.push([`${dd}.${mm}.${yy}`, wd, q(personFor(map, r.who).name), q(sickLabel(r)), r.who === ME || r.home ? 'ja' : 'nein'].join(';'));
+  }
+  lines.push('');
+  lines.push('Summen ' + y + ';;Person;Tage krank;Tage daheim betreut;Kontingent;Rest');
+  for (const p of personList()) {
+    const st = per.get(p.id) || { sick: 0, home: 0 };
+    const qt = p.id !== ME && Number.isInteger(p.quota) && p.quota > 0 ? p.quota : null;
+    lines.push(['', '', q(p.name), st.sick, p.id === ME ? '' : st.home, qt ?? '', qt === null ? '' : qt - st.home].join(';'));
+  }
+  lines.push(['', '', q('Fehltage bei der Arbeit'), absent, '', '', ''].join(';'));
+  await offerFile(`krankheitstage-${y}.csv`, '\ufeff' + lines.join('\r\n'), 'CSV-Export Krankheitstage');
+}
+function peopleCard() {
+  const counts = new Map(); for (const r of sickDays()) counts.set(r.who, (counts.get(r.who) || 0) + 1);
+  const row = (p, btn) => `<${btn ? `button class="cat-row" data-person="${esc(p.id)}"` : 'div class="cat-row" style="cursor:default"'}>
+      <span class="cat-dot" style="background:${colorOf(p)}">${esc(p.name.charAt(0).toUpperCase())}</span>
+      <span><b>${esc(p.name)}</b><br><small>${counts.get(p.id) || 0} Einträge${btn ? (Number.isInteger(p.quota) && p.quota > 0 ? ` · Kontingent ${tage(p.quota)} pro Jahr` : ' · kein Kontingent') : ' · fest'}</small></span>
+      ${btn ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color:var(--muted)"><path d="M9 18l6-6-6-6"/></svg>' : '<span></span>'}
+    </${btn ? 'button' : 'div'}>`;
+  return `<section class="card">
+    <div class="card-head"><h2>Personen im Krankheitstracker</h2><span class="muted small">${personList().length} Personen</span></div>
+    <p class="muted small" style="margin:0">Für jedes Kind kannst du ein Kontingent an Betreuungstagen pro Kalenderjahr eintragen. Der Tab „Krankheit“ zeigt dann, wie viele Tage noch übrig sind.</p>
+    <div class="rows" style="background:transparent">${row(personList()[0], false)}${people().map(p => row(p, true)).join('')}</div>
+    <button class="add-link" data-person-new>+ Kind hinzufügen</button>
+  </section>`;
+}
+function openPerson(id, after) {
+  const p = id ? people().find(x => x.id === id) : null;
+  if (id && !p) return;
+  const n = p ? sickDays().filter(r => r.who === p.id).length : 0;
+  openSheet(`<div class="sheet-head"><h2>${p ? 'Kind bearbeiten' : 'Kind hinzufügen'}</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+  <form id="personForm" class="stack" novalidate>
+    <label class="field"><span class="lbl">Name oder Kürzel</span><input id="p-name" maxlength="30" autocomplete="off" placeholder="z. B. Kind 1" value="${esc(p ? p.name : '')}" ${p ? '' : 'autofocus'}></label>
+    <label class="field"><span class="lbl">Kontingent Betreuungstage pro Jahr (optional)</span><input id="p-quota" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="z. B. 10" value="${p && Number.isInteger(p.quota) && p.quota > 0 ? p.quota : ''}"></label>
+    <p class="hint" style="margin-top:-4px">Trage die Zahl ein, die für dich gilt, etwa laut Dienststelle oder Krankenkasse. Leer lassen, wenn du nur zählen willst.</p>
+    <p class="err" id="pErr" hidden></p>
+    <div class="actions">${p ? '<button type="button" class="btn danger-ghost" id="pDel">Löschen</button>' : ''}<button class="btn primary" type="submit">Speichern</button></div>
+  </form>`);
+  const form = $('#personForm'), err = $('#pErr');
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const name = $('#p-name').value.trim(), qs = $('#p-quota').value.trim();
+    const fail = (m, el) => { err.textContent = m; err.hidden = false; el.focus(); };
+    if (!name) return fail('Bitte einen Namen oder ein Kürzel eingeben.', $('#p-name'));
+    if (personList().some(x => x.id !== (p && p.id) && x.name.toLowerCase() === name.toLowerCase())) return fail('Diesen Namen gibt es schon.', $('#p-name'));
+    const quota = qs ? Number(qs) : 0;
+    if (!(Number.isInteger(quota) && quota >= 0 && quota <= 366)) return fail('Das Kontingent bitte als ganze Zahl von 0 bis 366 eingeben.', $('#p-quota'));
+    let list;
+    if (p) list = people().map(x => x.id === p.id ? { ...x, name, quota: quota || null } : x);
+    else {
+      const used = new Set(people().map(x => x.slot));
+      const slot = [0, 1, 2, 3, 4, 5, 7].find(s => !used.has(s)) ?? people().length % 8;
+      list = people().concat({ id: 'k' + newId().replace(/-/g, '').slice(0, 12), name, slot, quota: quota || null });
+    }
+    form.querySelector('[type=submit]').disabled = true;
+    await store.putSettings({ people: list });
+    closeSheet(); toast(p ? 'Änderung gespeichert.' : `${name} hinzugefügt.`);
+    if (after) after();
+  });
+  const del = $('#pDel');
+  if (del) del.addEventListener('click', async () => {
+    if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = n ? `Mit ${n} ${n === 1 ? 'Eintrag' : 'Einträgen'} löschen?` : 'Wirklich löschen?'; return; }
+    del.disabled = true;
+    await store.putSettings({ people: people().filter(x => x.id !== p.id), sick: sickDays().filter(r => r.who !== p.id) });
+    closeSheet(); toast(`${p.name} gelöscht.`);
+  });
+}
+function cleanPeople(arr) {
+  return (Array.isArray(arr) ? arr : []).slice(0, 50)
+    .filter(p => p && typeof p.id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(p.id) && p.id !== ME && typeof p.name === 'string' && p.name.trim())
+    .map(p => ({ id: p.id, name: p.name.trim().slice(0, 30), slot: Number.isInteger(p.slot) && p.slot >= 0 && p.slot < 100 ? p.slot : 0, quota: Number.isInteger(p.quota) && p.quota > 0 && p.quota <= 366 ? p.quota : null }));
+}
+function cleanSick(arr) {
+  return (Array.isArray(arr) ? arr : []).slice(0, 20000)
+    .filter(r => r && typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(r.id) && typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && typeof r.who === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(r.who))
+    .map(r => ({ id: r.id, date: r.date, who: r.who, ...(r.who === ME ? {} : { home: r.home !== false }) }));
+}
+
 /* ---------- Categories view ---------- */
 function viewCats() {
   if (!S.loaded) return loadingBlock();
@@ -1286,7 +1549,7 @@ function viewCats() {
       <select id="periodStartSel" style="border:1px solid var(--line);background:var(--surface-2);border-radius:12px;padding:11px 12px;width:100%">${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${i + 1 === ps ? 'selected' : ''}>${i + 1}.${i === 0 ? ' (Kalendermonat)' : ''}</option>`).join('')}</select></label>
     <p class="hint">${ps === 1 ? 'Ein Monat entspricht dem Kalendermonat.' : `Der Zeitraum heißt nach dem Monat, in dem er ${ps > 15 ? 'endet' : 'beginnt'}.`} Aktueller Zeitraum: <b>${esc(periodLabel(cur))}</b>${ps === 1 ? '' : ` (${esc(periodRangeText(cur))})`}</p>
   </section>`;
-  return periodCard + lockCard() + recurring + kwCard + section('out', 'Kategorien: Ausgaben') + section('in', 'Kategorien: Einnahmen');
+  return periodCard + lockCard() + peopleCard() + recurring + kwCard + section('out', 'Kategorien: Ausgaben') + section('in', 'Kategorien: Einnahmen');
 }
 
 /* ---------- Backup view ---------- */
@@ -1301,7 +1564,7 @@ function viewBackup() {
     <h2>Speicherort</h2>
     <p class="muted small" style="margin:0">${where}</p>
     <p class="small" style="margin:0"><span class="lbl">Letztes Backup</span><br>${esc(lbText)}</p>
-    <p class="small muted" style="margin:0"><span class="num">${S.entries.length}</span> Buchungen · <span class="num">${cats().length}</span> Kategorien</p>
+    <p class="small muted" style="margin:0"><span class="num">${S.entries.length}</span> Buchungen · <span class="num">${cats().length}</span> Kategorien · <span class="num">${sickDays().length}</span> Krankheitstage</p>
   </section>
   <section class="card">
     <h2>Sichern</h2>
@@ -1316,7 +1579,7 @@ function viewBackup() {
       <button class="btn primary" id="bkJson" ${!S.loaded ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>Backup-Datei erstellen (.json)</button>
       <button class="btn secondary" id="bkCsv" ${!S.loaded || !S.entries.length ? 'disabled' : ''}>Für Excel exportieren (.csv)</button>
     </div>
-    <p class="muted small" style="margin:0">Die JSON-Datei enthält alle Buchungen und Kategorien und kann hier wieder eingelesen werden. Die CSV-Datei ist zum Auswerten in Excel oder Numbers gedacht.</p>
+    <p class="muted small" style="margin:0">Die JSON-Datei enthält alle Buchungen, Kategorien und Krankheitstage und kann hier wieder eingelesen werden. Die CSV-Datei ist zum Auswerten in Excel oder Numbers gedacht.</p>
   </section>
   <section class="card">
     <h2>Wiederherstellen</h2>
@@ -1338,6 +1601,8 @@ function backupPayload() {
     keywords: keywords(),
     periodStart: periodStart(),
     health: S.settings.health || null,
+    people: people(),
+    sick: sickDays(),
     entries: S.entries.map(({ id, type, amount, cat, date, party, note, tax, health, created, rule }) => ({ id, type, amount, cat, date, party: party || '', note: note || '', tax: !!tax, health: !!health, created: created || 0, ...(rule ? { rule } : {}) })),
   };
 }
@@ -1440,22 +1705,23 @@ function reviewBackup(data) {
     const brules = (Array.isArray(data.recurring) ? data.recurring : []).slice(0, 500).filter(validRule)
       .map(r => ({ id: r.id, type: r.type, amount: r.amount, cat: r.cat.slice(0, 60), party: String(r.party || '').slice(0, 120), note: String(r.note || '').slice(0, 200), tax: !!r.tax && r.type === 'out', every: r.every, day: r.day, start: r.start, end: r.end || null, last: r.last || '' }));
     const skipped = data.entries.length - entries.length;
+    const bsick = Array.isArray(data.sick) ? { people: cleanPeople(data.people), sick: cleanSick(data.sick) } : null;
     const when = data.exportedAt ? new Date(data.exportedAt).toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' }) : 'unbekannt';
     openSheet(`<div class="sheet-head"><h2>Backup einlesen</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
-      <p>Backup vom <b>${esc(when)}</b> mit <b class="num">${entries.length}</b> Buchungen, <b class="num">${bcats.length}</b> Kategorien und <b class="num">${brules.length}</b> wiederkehrenden Buchungen.${skipped ? ` <span class="muted">${skipped} fehlerhafte Einträge werden übersprungen.</span>` : ''}</p>
-      <p class="muted small"><b>Ergänzen</b> behält deine aktuellen Buchungen und fügt die aus dem Backup hinzu. <b>Ersetzen</b> löscht alle aktuellen Buchungen (${S.entries.length}) und übernimmt genau den Stand des Backups.</p>
+      <p>Backup vom <b>${esc(when)}</b> mit <b class="num">${entries.length}</b> Buchungen, <b class="num">${bcats.length}</b> Kategorien und <b class="num">${brules.length}</b> wiederkehrenden Buchungen${bsick ? ` sowie <b class="num">${bsick.sick.length}</b> Krankheitstagen` : ''}.${skipped ? ` <span class="muted">${skipped} fehlerhafte Einträge werden übersprungen.</span>` : ''}</p>
+      <p class="muted small"><b>Ergänzen</b> behält deine aktuellen Buchungen und fügt die aus dem Backup hinzu. <b>Ersetzen</b> löscht alle aktuellen Buchungen (${S.entries.length})${bsick ? ` und Krankheitstage (${sickDays().length})` : ''} und übernimmt genau den Stand des Backups.</p>
       <div class="progress" id="rsProg" hidden><i></i></div>
       <p class="small muted" id="rsMsg" hidden></p>
       <div class="actions"><button class="btn secondary" id="rsMerge">Ergänzen</button><button class="btn danger" id="rsReplace">Ersetzen</button></div>`);
-    $('#rsMerge').addEventListener('click', () => runRestore(entries, bcats, brules, false, data.keywords, data.periodStart, data.health));
+    $('#rsMerge').addEventListener('click', () => runRestore(entries, bcats, brules, false, data.keywords, data.periodStart, data.health, bsick));
     $('#rsReplace').addEventListener('click', ev => {
       const b = ev.currentTarget;
       if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Wirklich ersetzen?'; return; }
-      runRestore(entries, bcats, brules, true, data.keywords, data.periodStart, data.health);
+      runRestore(entries, bcats, brules, true, data.keywords, data.periodStart, data.health, bsick);
     });
   }
 }
-async function runRestore(entries, bcats, brules, replace, bkw, bps, bhealth) {
+async function runRestore(entries, bcats, brules, replace, bkw, bps, bhealth, bsick) {
   if (store.mode === 'db' && !navigator.onLine) { toast('Zum Einlesen eines Backups brauchst du eine Internetverbindung.', true); return; }
   $$('#sheet .actions button, #sheet [data-close]').forEach(b => b.disabled = true);
   const prog = $('#rsProg'), msg = $('#rsMsg');
@@ -1476,6 +1742,14 @@ async function runRestore(entries, bcats, brules, replace, bkw, bps, bhealth) {
     const patch = { categories: newCats, recurring: newRules };
     if (bhealth && typeof bhealth === 'object') patch.health = { beihilfe: Math.min(100, Math.max(0, Number(bhealth.beihilfe) || 0)), threshold: Math.max(0, Math.round(Number(bhealth.threshold) || 0)) };
     if (Number.isInteger(bps) && bps >= 1 && bps <= 31) patch.periodStart = bps;
+    if (bsick) {
+      // replace → the backup's people and days; merge → union, the current record wins on the same person and day
+      const ppl = replace ? bsick.people : people().concat(bsick.people.filter(b => !people().some(p => p.id === b.id)));
+      const ok = new Set([ME, ...ppl.map(p => p.id)]);
+      let days = bsick.sick.filter(r => ok.has(r.who));
+      if (!replace) { const have = new Set(sickDays().map(r => r.date + '|' + r.who)), ids = new Set(sickDays().map(r => r.id)); days = sickDays().concat(days.filter(r => !have.has(r.date + '|' + r.who) && !ids.has(r.id))); }
+      patch.people = ppl; patch.sick = days;
+    }
     if (Array.isArray(bkw) && bkw.length) {
       const valid = bkw.slice(0, 5000).filter(k => k && typeof k.w === 'string' && k.w.trim() && typeof k.cat === 'string').map(k => ({ w: k.w.trim().slice(0, 40), cat: k.cat }));
       if (replace) patch.keywords = valid;
@@ -1655,8 +1929,8 @@ function openReset() {
     <p style="margin:0">Das Löschen ist endgültig und lässt sich nicht rückgängig machen. Mit einem Backup kannst du alles später wieder einlesen.</p>
     <div class="info"><span id="rsStatus">${backupLine()}</span><button type="button" id="rsBackup">Jetzt Backup erstellen</button></div>
     <fieldset><legend class="lbl">Was soll gelöscht werden?</legend>
-      <label class="check"><input type="radio" name="rsMode" value="entries" checked><span><b>Nur Buchungen</b> (${n}). Kategorien, Schlagwörter, wiederkehrende Buchungen und Monatsbeginn bleiben.</span></label>
-      <label class="check"><input type="radio" name="rsMode" value="all"><span><b>Alles zurücksetzen.</b> Zusätzlich gehen eigene Kategorien, Schlagwörter${nk ? ` (${nk})` : ''}, wiederkehrende Buchungen${nr ? ` (${nr})` : ''} und der Monatsbeginn auf den Standard zurück.</span></label>
+      <label class="check"><input type="radio" name="rsMode" value="entries" checked><span><b>Nur Buchungen</b> (${n}). Kategorien, Schlagwörter, wiederkehrende Buchungen, Monatsbeginn und Krankheitstage bleiben.</span></label>
+      <label class="check"><input type="radio" name="rsMode" value="all"><span><b>Alles zurücksetzen.</b> Zusätzlich gehen eigene Kategorien, Schlagwörter${nk ? ` (${nk})` : ''}, wiederkehrende Buchungen${nr ? ` (${nr})` : ''} und der Monatsbeginn auf den Standard zurück. Die Krankheitstage${sickDays().length ? ` (${sickDays().length})` : ''} und die angelegten Kinder werden gelöscht.</span></label>
     </fieldset>
     <label class="field"><span class="lbl">Zur Bestätigung „LÖSCHEN“ eintippen</span><input id="rsWord" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="LÖSCHEN"></label>
     <div class="progress" id="rsProg" hidden><i></i></div>
@@ -2394,7 +2668,7 @@ $('#periodBar').addEventListener('click', ev => {
 });
 $('#prevBtn').addEventListener('click', () => shiftPeriod(-1));
 $('#nextBtn').addEventListener('click', () => shiftPeriod(1));
-$('#addBtn').addEventListener('click', () => { if (S.loaded) openEntry(null); else toast('Daten werden noch geladen …'); });
+$('#addBtn').addEventListener('click', () => { if (!S.loaded) toast('Daten werden noch geladen …'); else if (S.view === 'sick') openSick(null); else openEntry(null); });
 $$('.tab').forEach(t => t.addEventListener('click', () => go(t.dataset.view)));
 function go(view) {
   S.view = view; try { localStorage.setItem(LOCAL_KEY + '.view', view); } catch {}
@@ -2423,6 +2697,12 @@ $('#main').addEventListener('click', ev => {
     store.putSettings({ keywords: keywords().concat(DEFAULT_KEYWORDS.filter(d => catMap().has(d.cat) && !have.has(d.w + '|' + d.cat))) });
     toast('Standard-Schlagwörter ergänzt.'); return;
   }
+  const sk = t.closest('[data-sick]'); if (sk) { const r = sickDays().find(x => x.id === sk.dataset.sick); if (r) openSick(r); return; }
+  if (t.closest('[data-sick-new]')) { openSick(null); return; }
+  if (t.closest('#sickCsv')) { exportSickCsv(); return; }
+  const sy = t.closest('[data-sick-year]'); if (sy) { S.sickYear = (S.sickYear || new Date().getFullYear()) + +sy.dataset.sickYear; render(); return; }
+  const pe = t.closest('[data-person]'); if (pe) { openPerson(pe.dataset.person); return; }
+  if (t.closest('[data-person-new]')) { openPerson(null); return; }
   const rl = t.closest('[data-rule]'); if (rl) { openRule(rl.dataset.rule); return; }
   if (t.closest('[data-newrule]')) { openEntry(null, { every: 1 }); return; }
   const c = t.closest('[data-cat]'); if (c) { openCat(c.dataset.cat); return; }
