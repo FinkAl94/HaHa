@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Lo8I8Um+jxX9jK2Fu4iVzB4pkTuhEcYV2PZOJarucME='; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KDtl8OL0FngdTgdM2ZQRDP/h6/Vgz03Wybp7RZMyJ90='; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1313,6 +1313,7 @@ function viewSick() {
     <div class="sk-people">${personList().map(personBlock).join('')}</div>
     <div class="kv"><span>Fehltage bei der Arbeit (selbst krank oder Kind betreut)</span><b>${tage(absent)}</b></div>
     ${kidsHint}
+    <button class="btn secondary" id="sickCsv" ${list.length ? '' : 'disabled'}>Liste ${y} als CSV exportieren</button>
   </section>`;
   const grp = new Map(); for (const r of list) { if (!grp.has(r.date)) grp.set(r.date, []); grp.get(r.date).push(r); }
   let body = '';
@@ -1400,6 +1401,25 @@ function openSick(existing) {
   });
 }
 
+async function exportSickCsv() {
+  const y = S.sickYear || new Date().getFullYear(), { list, per, absent } = sickStats(y), map = personMap();
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = ['Datum;Wochentag;Person;Art;Fehltag Arbeit'];
+  for (const r of list.slice().reverse()) {
+    const [yy, mm, dd] = r.date.split('-');
+    const wd = WEEKDAYS[new Date(+yy, +mm - 1, +dd).getDay()];
+    lines.push([`${dd}.${mm}.${yy}`, wd, q(personFor(map, r.who).name), q(sickLabel(r)), r.who === ME || r.home ? 'ja' : 'nein'].join(';'));
+  }
+  lines.push('');
+  lines.push('Summen ' + y + ';;Person;Tage krank;Tage daheim betreut;Kontingent;Rest');
+  for (const p of personList()) {
+    const st = per.get(p.id) || { sick: 0, home: 0 };
+    const qt = p.id !== ME && Number.isInteger(p.quota) && p.quota > 0 ? p.quota : null;
+    lines.push(['', '', q(p.name), st.sick, p.id === ME ? '' : st.home, qt ?? '', qt === null ? '' : qt - st.home].join(';'));
+  }
+  lines.push(['', '', q('Fehltage bei der Arbeit'), absent, '', '', ''].join(';'));
+  await offerFile(`krankheitstage-${y}.csv`, '\ufeff' + lines.join('\r\n'), 'CSV-Export Krankheitstage');
+}
 function peopleCard() {
   const counts = new Map(); for (const r of sickDays()) counts.set(r.who, (counts.get(r.who) || 0) + 1);
   const row = (p, btn) => `<${btn ? `button class="cat-row" data-person="${esc(p.id)}"` : 'div class="cat-row" style="cursor:default"'}>
@@ -2676,6 +2696,7 @@ $('#main').addEventListener('click', ev => {
   }
   const sk = t.closest('[data-sick]'); if (sk) { const r = sickDays().find(x => x.id === sk.dataset.sick); if (r) openSick(r); return; }
   if (t.closest('[data-sick-new]')) { openSick(null); return; }
+  if (t.closest('#sickCsv')) { exportSickCsv(); return; }
   const sy = t.closest('[data-sick-year]'); if (sy) { S.sickYear = (S.sickYear || new Date().getFullYear()) + +sy.dataset.sickYear; render(); return; }
   const pe = t.closest('[data-person]'); if (pe) { openPerson(pe.dataset.person); return; }
   if (t.closest('[data-person-new]')) { openPerson(null); return; }
