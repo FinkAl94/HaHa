@@ -769,6 +769,6 @@
     $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
     render();
     if (V.tab !== 'sick') scrollToday();
-    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    if (!window.AndroidBridge && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   });
 })();
