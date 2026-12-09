@@ -1,0 +1,562 @@
+/* Unterrichtsplaner – Oberfläche */
+(function () {
+  'use strict';
+  const C = window.Core, IO = window.ExcelIO;
+  const KEY = 'uplaner-state-v1', VKEY = 'uplaner-view-v1';
+  const $ = (s, el) => (el || document).querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const today = () => C.isoDate(new Date());
+
+  let S = load();
+  let V = loadView();
+  const undoStack = [];
+
+  function load() {
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.classes) { s.sick = s.sick || []; s.children = s.children || []; return s; } } catch (e) { /* leer */ }
+    return C.emptyState();
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Speichern fehlgeschlagen: ' + e.message); }
+  }
+  function loadView() {
+    let v = {};
+    try { v = JSON.parse(localStorage.getItem(VKEY)) || {}; } catch (e) { v = {}; }
+    return { tab: v.tab || 'week', week: mondayOf(today()), showPast: false };
+  }
+  function saveView() { try { localStorage.setItem(VKEY, JSON.stringify({ tab: V.tab })); } catch (e) { /* egal */ } }
+  function mutate(msg, fn) {
+    undoStack.push(JSON.stringify(S));
+    if (undoStack.length > 40) undoStack.shift();
+    fn();
+    save();
+    render();
+    if (msg) toast(msg, true);
+  }
+  function undo() {
+    const p = undoStack.pop();
+    if (!p) return;
+    S = JSON.parse(p); save(); closeSheet(true); render(); toast('Rückgängig gemacht');
+  }
+  const cls = (id) => S.classes.find((c) => c.id === id);
+
+  // ---------- Datum ----------
+  function addDays(iso, n) { const d = C.parseIso(iso); d.setDate(d.getDate() + n); return C.isoDate(d); }
+  function mondayOf(iso) { const d = C.parseIso(iso); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return C.isoDate(d); }
+  function kw(iso) {
+    const d = C.parseIso(iso); d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
+    const w1 = new Date(d.getFullYear(), 0, 4);
+    return 1 + Math.round(((d - w1) / 86400000 - 3 + ((w1.getDay() + 6) % 7)) / 7);
+  }
+  const dlabel = (iso) => C.wd(iso) + ' ' + C.fmtDate(iso);
+
+  // ---------- Toast ----------
+  let toastT = null;
+  function toast(msg, withUndo) {
+    const t = $('#toast');
+    t.innerHTML = '<span>' + esc(msg) + '</span>' + (withUndo && undoStack.length ? '<button id="undoBtn">Rückgängig</button>' : '');
+    t.classList.add('show');
+    const b = $('#undoBtn'); if (b) b.onclick = undo;
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 5000);
+  }
+
+  // ---------- Sheet (Dialog von unten) ----------
+  let sheetOpen = false;
+  function openSheet(html, onMount) {
+    const sh = $('#sheet');
+    $('#sheetBody').innerHTML = html;
+    sh.classList.add('open');
+    document.body.classList.add('noscroll');
+    if (!sheetOpen) { history.pushState({ sheet: 1 }, ''); sheetOpen = true; }
+    $('#sheetBody').scrollTop = 0;
+    if (onMount) onMount($('#sheetBody'));
+  }
+  function closeSheet(fromPop) {
+    if (!sheetOpen) return;
+    sheetOpen = false;
+    $('#sheet').classList.remove('open');
+    document.body.classList.remove('noscroll');
+    if (!fromPop) history.back();
+  }
+  window.addEventListener('popstate', () => { if (sheetOpen) closeSheet(true); });
+  window.uplanerBack = function () { if (sheetOpen) { closeSheet(); return true; } return false; };
+
+  // ---------- Rendering ----------
+  function render() {
+    renderTabs();
+    const main = $('#main');
+    if (!S.classes.length) { main.innerHTML = emptyHtml(); bindEmpty(); return; }
+    if (V.tab === 'sick') renderSick(main);
+    else if (V.tab === 'week' || !cls(V.tab)) { V.tab = V.tab === 'sick' ? 'sick' : 'week'; renderWeek(main); }
+    else renderClass(main, cls(V.tab));
+    saveView();
+  }
+
+  function renderTabs() {
+    const tabs = [{ id: 'week', label: 'Woche' }].concat(S.classes.map((c) => ({ id: c.id, label: c.name }))).concat([{ id: 'sick', label: 'Krankheit' }]);
+    $('#tabs').innerHTML = tabs.map((t) => '<button class="tab' + (V.tab === t.id ? ' on' : '') + (t.id === 'sick' ? ' sicktab' : '') + '" data-tab="' + esc(t.id) + '">' + esc(t.label) + '</button>').join('');
+    $('#tabs').querySelectorAll('.tab').forEach((b) => b.onclick = () => { V.tab = b.dataset.tab; V.showPast = false; render(); window.scrollTo(0, 0); if (V.tab !== 'week' && V.tab !== 'sick') scrollToday(); });
+    const on = $('#tabs .tab.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+
+  function emptyHtml() {
+    return '<div class="empty"><h2>Willkommen</h2><p>Lade deinen Stoffverteilungsplan oder ein Backup dieser App (Excel-Datei).</p>' +
+      '<button class="btn primary big" id="emptyImport">Excel-Datei einlesen</button>' +
+      '<p class="muted small">Die Daten bleiben nur auf diesem Gerät. Sicherung und Austausch mit dem PC über „Excel exportieren“.</p></div>';
+  }
+  function bindEmpty() { $('#emptyImport').onclick = pickFile; }
+
+  function statusClass(r) {
+    if (r.type === 'sep') return 'sep';
+    if (r.blocked) return 'c-red';
+    return r.item && r.item.color ? 'c-' + r.item.color : 'c-none';
+  }
+
+  function lessonCard(c, r, withClass) {
+    const s = r.slot, it = r.item;
+    const isToday = s.date === today();
+    let h = '<div class="row ' + statusClass(r) + (isToday ? ' today' : '') + (s.date < today() ? ' past' : '') + '" data-cls="' + c.id + '" data-key="' + esc(s.key) + '">';
+    h += '<div class="when">' + (withClass ? '<b class="cname">' + esc(c.name) + '</b>' : '<b>' + esc(dlabel(s.date)) + '</b>') + '<span>' + s.n + '. Std</span>' + (r.nr ? '<span class="nr">#' + r.nr + '</span>' : '') + '</div>';
+    h += '<div class="body">';
+    if (r.blocked) {
+      h += '<div class="thema">entfällt' + (r.blocked.reason ? ' – ' + esc(r.blocked.reason) : '') + '</div>';
+      if (r.conflict) h += '<div class="warn">⚠ Prüfung „' + esc(r.conflict.thema || 'ohne Titel') + '“ liegt auf diesem Termin – bitte verlegen</div>';
+    } else if (it && !C.itemEmpty(it)) {
+      if (withClass && it.seq) h += '<div class="seqmini">' + esc(it.seq) + '</div>';
+      h += '<div class="thema">' + (it.thema ? esc(it.thema) : '<span class="muted">' + (s.n > 1 ? '↳ Fortsetzung' : '(ohne Thema)') + '</span>') + (it.pin ? ' <span class="pin">fest</span>' : '') + '</div>';
+      if (it.todo) h += '<div class="todo">☐ ' + esc(it.todo) + '</div>';
+      if (it.notes) h += '<div class="notes">' + esc(it.notes) + '</div>';
+    } else h += '<div class="thema muted">' + (s.n > 1 && it ? '↳ Fortsetzung' : '–') + '</div>';
+    h += '</div></div>';
+    return h;
+  }
+
+  function bindRows(root) {
+    root.querySelectorAll('.row[data-key]').forEach((el) => el.onclick = () => openLesson(el.dataset.cls, el.dataset.key));
+  }
+
+  // Klasse
+  function renderClass(main, c) {
+    const L = C.layout(S, c);
+    const from = mondayOf(today());
+    let hidden = 0;
+    if (!V.showPast) L.rows.forEach((r) => { if (r.slot.date && r.slot.date < from) hidden++; });
+    const stats = { dg: 0, hg: 0, ge: 0, or: 0, none: 0 };
+    let h = '<div class="toolbar"><button class="btn" id="btnToday">Heute</button>' +
+      (hidden ? '<button class="btn ghost" id="btnPast">Frühere anzeigen (' + hidden + ')</button>' : (V.showPast ? '<button class="btn ghost" id="btnPast">Frühere ausblenden</button>' : '')) + '</div>';
+    let lastSeq = null, lastWeek = null, anchorSet = false, skipSep = !V.showPast;
+    L.rows.forEach((r) => {
+      if (r.type === 'sep') { if (!skipSep) h += '<div class="sepbar">' + esc(r.label) + '</div>'; return; }
+      if (!V.showPast && r.slot.date < from) return;
+      skipSep = false;
+      const wk = mondayOf(r.slot.date);
+      if (wk !== lastWeek) { h += '<div class="weekhead">KW ' + kw(r.slot.date) + ' · ' + C.fmtDate(wk) + '–' + C.fmtDate(addDays(wk, 4)) + '</div>'; lastWeek = wk; }
+      if (!r.blocked && r.item && r.item.seq && r.item.seq !== lastSeq) { h += '<div class="seqhead">' + esc(r.item.seq) + '</div>'; lastSeq = r.item.seq; }
+      if (!anchorSet && r.slot.date >= today()) { h += '<div id="anchorToday"></div>'; anchorSet = true; }
+      if (!r.blocked && r.slot.date >= today()) stats[(r.item && r.item.color) || 'none']++;
+      h += lessonCard(c, r, false);
+    });
+    const over = L.overflow.filter((i) => !C.itemEmpty(i));
+    if (over.length || L.lostPins.length) {
+      h += '<div class="seqhead warnhead">Ohne Termin – über das Schuljahresende gerutscht</div>';
+      over.concat(L.lostPins).forEach((it) => {
+        h += '<div class="row c-' + (it.color || 'none') + '" data-over="' + it.id + '"><div class="when"><b>ohne Termin</b></div><div class="body"><div class="thema">' + esc(it.thema || '(ohne Thema)') + '</div>' + (it.todo ? '<div class="todo">☐ ' + esc(it.todo) + '</div>' : '') + '</div></div>';
+      });
+    }
+    h = '<div class="clshead"><h2>' + esc(c.name) + '</h2><div class="legend small">ab heute: <i class="dot c-dg"></i>' + stats.dg + ' fertig · <i class="dot c-hg"></i>' + stats.hg + ' in Arbeit · <i class="dot c-or"></i>' + stats.or + ' Prüfung · ' + stats.none + ' ohne Status</div></div>' + h;
+    main.innerHTML = h;
+    bindRows(main);
+    main.querySelectorAll('[data-over]').forEach((el) => el.onclick = () => openOverflow(c.id, el.dataset.over));
+    $('#btnToday').onclick = () => scrollToday(true);
+    const bp = $('#btnPast'); if (bp) bp.onclick = () => { V.showPast = !V.showPast; render(); };
+  }
+  function scrollToday(smooth) {
+    setTimeout(() => { const a = $('#anchorToday'); if (a) { const y = a.getBoundingClientRect().top + window.scrollY - 120; window.scrollTo({ top: Math.max(0, y), behavior: smooth ? 'smooth' : 'auto' }); } }, 0);
+  }
+
+  // Woche
+  function renderWeek(main) {
+    const mon = V.week;
+    const days = [0, 1, 2, 3, 4, 5].map((i) => addDays(mon, i));
+    const per = {};
+    days.forEach((d) => per[d] = []);
+    S.classes.forEach((c) => {
+      const L = C.layout(S, c);
+      L.rows.forEach((r) => { if (r.type === 'lesson' && per[r.slot.date]) per[r.slot.date].push({ c: c, r: r }); });
+    });
+    const st = { tot: 0, dg: 0, hg: 0, none: 0, todo: 0 };
+    let h = '<div class="weeknav"><button class="btn" id="wPrev">‹</button><div class="wtitle"><b>KW ' + kw(mon) + '</b><span>' + C.fmtDate(mon) + '–' + C.fmtDate(addDays(mon, 4), true) + '</span></div><button class="btn" id="wNext">›</button></div>';
+    h += '<div class="toolbar"><button class="btn" id="wToday">Diese Woche</button><button class="btn sickbtn" id="wSick">+ Krankheitstag</button></div>';
+    let body = '';
+    days.forEach((d, i) => {
+      const list = per[d];
+      if (i === 5 && !list.length) return;
+      const sick = S.sick.filter((e) => e.date === d);
+      body += '<div class="dayhead' + (d === today() ? ' istoday" id="anchorToday' : '') + '"><b>' + esc(dlabel(d)) + '</b>' + (sick.length ? '<span class="sickchip">' + esc(sick.map(C.sickReason).join(', ')) + '</span>' : '') + '<button class="mini" data-sickday="' + d + '">krank…</button></div>';
+      if (!list.length) body += '<div class="muted small pad">kein Unterricht</div>';
+      list.sort((a, b) => a.c === b.c ? a.r.slot.n - b.r.slot.n : S.classes.indexOf(a.c) - S.classes.indexOf(b.c));
+      list.forEach((x) => {
+        body += lessonCard(x.c, x.r, true);
+        if (!x.r.blocked) { st.tot++; const col = x.r.item && x.r.item.color; if (col === 'dg' || col === 'or') st.dg++; else if (col === 'hg') st.hg++; else st.none++; if (x.r.item && x.r.item.todo) st.todo++; }
+      });
+    });
+    h += '<div class="weekstats"><span><b>' + st.tot + '</b> Stunden</span><span><i class="dot c-dg"></i><b>' + st.dg + '</b> fertig/Prüfung</span><span><i class="dot c-hg"></i><b>' + st.hg + '</b> in Arbeit</span><span><b>' + st.none + '</b> offen</span><span>☐ <b>' + st.todo + '</b> To-Dos</span></div>';
+    main.innerHTML = h + body;
+    bindRows(main);
+    $('#wPrev').onclick = () => { V.week = addDays(V.week, -7); render(); };
+    $('#wNext').onclick = () => { V.week = addDays(V.week, 7); render(); };
+    $('#wToday').onclick = () => { V.week = mondayOf(today()); render(); scrollToday(true); };
+    $('#wSick').onclick = () => openSickForm(today());
+    main.querySelectorAll('[data-sickday]').forEach((b) => b.onclick = () => openSickForm(b.dataset.sickday));
+  }
+
+  // Krankheit
+  function renderSick(main) {
+    const st = C.sickStats(S);
+    let h = '<div class="clshead"><h2>Krankheit</h2></div>';
+    h += '<div class="toolbar"><button class="btn primary" id="sAdd">+ Eintrag</button></div>';
+    h += '<div class="card"><div class="stat"><b>' + st.ich + '</b><span>Tage krank</span></div><div class="stat"><b>' + st.kind + '</b><span>Tage Kind krank</span></div><div class="stat"><b>' + st.sonst + '</b><span>Tage Sonstiges</span></div></div>';
+    const kids = Object.keys(st.perChild);
+    if (kids.length) h += '<div class="small muted pad">Kind krank je Kind: ' + kids.map((k) => esc(k) + ': ' + st.perChild[k]).join(' · ') + '</div>';
+    h += '<div class="seqhead">Kinder</div><div class="chips">' + S.children.map((k, i) => '<span class="chip">' + esc(k) + ' <button data-delkid="' + i + '" aria-label="entfernen">×</button></span>').join('') + '<button class="chip add" id="kidAdd">+ Kind</button></div>';
+    h += '<div class="seqhead">Einträge</div>';
+    const list = S.sick.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+    if (!list.length) h += '<div class="muted pad">Noch keine Einträge.</div>';
+    list.forEach((e) => {
+      h += '<div class="sickrow"><div><b>' + esc(dlabel(e.date)) + C.fmtDate(e.date, true).slice(6) + '</b> · ' + esc(C.sickReason(e)) + (e.kind !== 'sonst' && e.note ? ' · <span class="muted">' + esc(e.note) + '</span>' : '') +
+        '<div class="small muted">' + esc(scopeText(e)) + '</div></div><button class="btn ghost danger" data-delsick="' + e.id + '">Löschen</button></div>';
+    });
+    main.innerHTML = h;
+    $('#sAdd').onclick = () => openSickForm(today());
+    $('#kidAdd').onclick = () => {
+      const n = prompt('Name bzw. Kürzel des Kindes:');
+      if (n && n.trim()) mutate('Kind hinzugefügt', () => { if (S.children.indexOf(n.trim()) < 0) S.children.push(n.trim()); });
+    };
+    main.querySelectorAll('[data-delkid]').forEach((b) => b.onclick = () => {
+      const k = S.children[+b.dataset.delkid];
+      if (confirm('„' + k + '“ aus der Liste entfernen? Bestehende Einträge bleiben.')) mutate('Kind entfernt', () => S.children.splice(+b.dataset.delkid, 1));
+    });
+    main.querySelectorAll('[data-delsick]').forEach((b) => b.onclick = () => {
+      mutate('Eintrag gelöscht – Verschiebung rückgängig gemacht', () => { S.sick = S.sick.filter((e) => e.id !== b.dataset.delsick); });
+    });
+  }
+  function scopeText(e) {
+    if (!Array.isArray(e.scope)) return 'ganzer Tag';
+    return e.scope.map((ref) => { const p = ref.split('|'); const c = cls(p[0]); return c ? c.name + ' ' + p[1].split('#')[1] + '. Std' : null; }).filter(Boolean).join(', ') || 'keine Stunde';
+  }
+
+  // ---------- Dialog: Stunde bearbeiten ----------
+  const CHIPS = [['', 'ohne'], ['dg', 'fertig'], ['hg', 'in Arbeit'], ['ge', 'markiert'], ['or', 'Prüfung'], ['red', 'entfällt']];
+  function openLesson(clsId, key) {
+    const c = cls(clsId); if (!c) return;
+    const L = C.layout(S, c);
+    const r = C.findRow(L, key); if (!r) return;
+    const s = r.slot;
+    let h = '<div class="sheethead"><div><b>' + esc(c.name) + '</b> · ' + esc(dlabel(s.date)) + C.fmtDate(s.date, true).slice(6) + ' · ' + s.n + '. Std' + (r.nr ? ' · #' + r.nr : '') + '</div><button class="x" data-close>×</button></div>';
+    if (r.blocked) {
+      h += '<div class="blockinfo c-red">entfällt' + (r.blocked.reason ? ' – ' + esc(r.blocked.reason) : '') + '</div>';
+      if (r.blocked.manual) {
+        h += '<label>Grund</label><input id="fReason" value="' + esc(r.blocked.reason === 'entfällt' ? '' : r.blocked.reason) + '" placeholder="z. B. Wandertag">';
+        h += '<div class="btnrow"><button class="btn" id="bReason">Grund speichern</button><button class="btn primary" id="bUnblock">Ausfall aufheben</button></div>';
+        h += '<p class="small muted">Wird der Ausfall aufgehoben, rücken die Inhalte wieder eine Stunde nach vorn.</p>';
+      } else {
+        h += '<p class="small">Diese Stunde entfällt wegen eines Eintrags im Reiter „Krankheit“. Wenn du den Eintrag dort löschst, wird die Verschiebung rückgängig gemacht.</p><div class="btnrow"><button class="btn" id="bGoSick">Zum Reiter Krankheit</button></div>';
+      }
+      if (r.conflict) {
+        h += '<div class="warn">⚠ Die Prüfung „' + esc(r.conflict.thema || 'ohne Titel') + '“ liegt auf diesem Termin.</div><label>Prüfung verlegen auf</label>' + pinSelect(c, L, r.conflict, s.key);
+      }
+      openSheet(h, (b) => {
+        b.querySelector('[data-close]').onclick = () => closeSheet();
+        const g = $('#bGoSick', b); if (g) g.onclick = () => { closeSheet(); V.tab = 'sick'; render(); };
+        const u = $('#bUnblock', b); if (u) u.onclick = () => { closeSheet(); mutate('Ausfall aufgehoben', () => C.unblockSlot(c, key)); };
+        const rs = $('#bReason', b); if (rs) rs.onclick = () => { const v = $('#fReason').value.trim(); closeSheet(); mutate('Grund gespeichert', () => C.blockSlot(c, key, v || 'entfällt')); };
+        bindPinSelect(b, c, r.conflict);
+      });
+      return;
+    }
+    const it = r.item || C.newItem();
+    let color = it.color || '';
+    const seqs = []; c.items.forEach((x) => { if (x.seq && seqs.indexOf(x.seq) < 0) seqs.push(x.seq); });
+    h += '<div class="chiprow" id="colors">' + CHIPS.map((p) => '<button class="cchip c-' + (p[0] || 'none') + (p[0] === color ? ' sel' : '') + '" data-col="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>';
+    h += '<div id="redBox" class="hidden"><label>Grund für den Ausfall (optional)</label><input id="fReason" placeholder="z. B. Wandertag, Fortbildung"><p class="small muted">Der Inhalt dieser Stunde rutscht in die nächste freie Stunde, alle folgenden ebenso. Prüfungen bleiben stehen.</p></div>';
+    h += '<div id="pinBox" class="' + (it.pin ? '' : 'hidden') + '"><label>Termin der Prüfung</label>' + (it.pin ? pinSelect(c, L, it, s.key) : '') + '</div>';
+    h += '<label>Sequenz</label><input id="fSeq" list="seqList" value="' + esc(it.seq) + '"><datalist id="seqList">' + seqs.map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist>';
+    h += '<label>Thema</label><input id="fThema" value="' + esc(it.thema) + '">';
+    h += '<label>To-Do</label><textarea id="fTodo" rows="2">' + esc(it.todo) + '</textarea>';
+    h += '<label>Bemerkungen / Notizen</label><textarea id="fNotes" rows="3">' + esc(it.notes) + '</textarea>';
+    h += '<div class="btnrow"><button class="btn primary" id="bSave">Speichern</button></div>';
+    h += '<details class="more"><summary>Stunden verschieben</summary><div class="btnrow col">' +
+      '<button class="btn" id="bInsert">Leere Stunde davor einfügen (alles ab hier rutscht nach hinten)</button>' +
+      (r.item && !r.item.pin ? '<button class="btn danger" id="bDelete">Diese Stunde löschen (alles danach rückt nach vorn)</button>' : '') +
+      '</div></details>';
+    openSheet(h, (b) => {
+      b.querySelector('[data-close]').onclick = () => closeSheet();
+      b.querySelectorAll('.cchip').forEach((ch) => ch.onclick = () => {
+        color = ch.dataset.col;
+        b.querySelectorAll('.cchip').forEach((x) => x.classList.toggle('sel', x === ch));
+        $('#redBox', b).classList.toggle('hidden', color !== 'red');
+      });
+      bindPinSelect(b, c, it.pin ? it : null);
+      $('#bSave', b).onclick = () => {
+        const f = { seq: $('#fSeq').value.trim(), thema: $('#fThema').value.trim(), todo: $('#fTodo').value.trim(), notes: $('#fNotes').value.trim() };
+        const reason = $('#fReason').value.trim();
+        closeSheet();
+        mutate(color === 'red' ? 'Stunde entfällt – Inhalte verschoben' : 'Gespeichert', () => {
+          let item = r.item && c.items.indexOf(r.item) >= 0 ? r.item : null;
+          const needItem = f.seq || f.thema || f.todo || f.notes || (color && color !== 'red');
+          if (!item && needItem) item = C.ensureItem(S, c, key);
+          if (item) Object.assign(item, f);
+          if (color === 'red') { C.blockSlot(c, key, reason || 'entfällt'); return; }
+          if (item) C.setColor(S, c, key, color);
+        });
+      };
+      $('#bInsert', b).onclick = () => { closeSheet(); mutate('Leere Stunde eingefügt', () => C.insertEmptyBefore(S, c, key)); };
+      const d = $('#bDelete', b); if (d) d.onclick = () => { closeSheet(); mutate('Stunde gelöscht – Inhalte rücken nach', () => C.deleteItem(c, r.item)); };
+    });
+  }
+  function pinSelect(c, L, item, curKey) {
+    let o = '<select id="fPin">';
+    L.rows.forEach((r) => {
+      if (r.type !== 'lesson') return;
+      if (r.slot.key !== curKey && (r.blocked || (r.pinned && r.item !== item))) return;
+      o += '<option value="' + esc(r.slot.key) + '"' + (r.slot.key === item.pin ? ' selected' : '') + '>' + esc(dlabel(r.slot.date) + C.fmtDate(r.slot.date, true).slice(6) + ' · ' + r.slot.n + '. Std') + '</option>';
+    });
+    return o + '</select>';
+  }
+  function bindPinSelect(b, c, item) {
+    const sel = $('#fPin', b);
+    if (!sel || !item) return;
+    sel.onchange = () => { const k = sel.value; closeSheet(); mutate('Prüfung verlegt', () => C.movePin(c, item, k)); };
+  }
+  function openOverflow(clsId, itemId) {
+    const c = cls(clsId); const it = c && c.items.find((x) => x.id === itemId); if (!it) return;
+    const h = '<div class="sheethead"><div><b>' + esc(c.name) + '</b> · ohne Termin</div><button class="x" data-close>×</button></div>' +
+      '<p class="small">Diese Stunde ist über den letzten Termin hinausgerutscht. Du kannst sie löschen oder vorher im Plan Platz schaffen (z. B. eine andere Stunde löschen).</p>' +
+      '<div class="blockinfo">' + esc(it.thema || '(ohne Thema)') + '</div><div class="btnrow"><button class="btn danger" id="bDel">Löschen</button></div>';
+    openSheet(h, (b) => {
+      b.querySelector('[data-close]').onclick = () => closeSheet();
+      $('#bDel', b).onclick = () => { closeSheet(); mutate('Gelöscht', () => { if (it.pin) it.pin = null; C.deleteItem(c, it); }); };
+    });
+  }
+
+  // ---------- Dialog: Krankheit eintragen ----------
+  function openSickForm(date) {
+    let kind = 'ich', scope = 'day';
+    const h = '<div class="sheethead"><div><b>Krankheitstag eintragen</b></div><button class="x" data-close>×</button></div>' +
+      '<div class="grid2"><div><label>Datum</label><input type="date" id="kDate" value="' + date + '"></div><div><label>bis (optional)</label><input type="date" id="kTo"></div></div>' +
+      '<label>Art</label><div class="seg" id="kKind"><button data-k="ich" class="sel">Ich krank</button><button data-k="kind">Kind krank</button><button data-k="sonst">Sonstiges</button></div>' +
+      '<div id="kidBox" class="hidden"><label>Kind</label><select id="kChild">' + S.children.map((k) => '<option>' + esc(k) + '</option>').join('') + '<option value="__new">+ neues Kind …</option></select><input id="kNewChild" class="hidden" placeholder="Name bzw. Kürzel"></div>' +
+      '<label id="kNoteLbl">Notiz (optional)</label><input id="kNote" placeholder="">' +
+      '<label>Umfang</label><div class="seg" id="kScope"><button data-s="day" class="sel">Ganzer Tag</button><button data-s="some">Einzelne Stunden</button></div>' +
+      '<div id="kLessons" class="hidden"></div>' +
+      '<div id="kPreview" class="small muted pad"></div>' +
+      '<div class="btnrow"><button class="btn primary" id="kSave">Eintragen und verschieben</button></div>';
+    openSheet(h, (b) => {
+      b.querySelector('[data-close]').onclick = () => closeSheet();
+      const upd = () => {
+        const d = $('#kDate').value, to = $('#kTo').value;
+        const multi = to && to > d;
+        $('#kidBox').classList.toggle('hidden', kind !== 'kind');
+        $('#kNoteLbl').textContent = kind === 'sonst' ? 'Grund (z. B. Fortbildung)' : 'Notiz (optional)';
+        const showL = scope === 'some' && !multi;
+        $('#kLessons').classList.toggle('hidden', !showL);
+        if (multi && scope === 'some') { scope = 'day'; b.querySelectorAll('#kScope button').forEach((x) => x.classList.toggle('sel', x.dataset.s === 'day')); }
+        if (showL) {
+          const ls = C.lessonsOnDate(S, d);
+          const prev = {}; b.querySelectorAll('#kLessons input').forEach((x) => prev[x.value] = x.checked);
+          $('#kLessons').innerHTML = ls.length ? ls.map((x) => {
+            const r = C.findRow(C.layout(S, x.cls), x.slot.key);
+            const t = r && r.item ? r.item.thema : (r && r.blocked ? 'entfällt' : '');
+            return '<label class="check"><input type="checkbox" value="' + esc(x.ref) + '"' + (prev[x.ref] ? ' checked' : '') + '> ' + esc(x.cls.name) + ' · ' + x.slot.n + '. Std <span class="muted">' + esc(t || '') + '</span></label>';
+          }).join('') : '<div class="muted small">An diesem Tag hast du laut Plan keinen Unterricht.</div>';
+        }
+        const days = multi ? countWeekdays(d, to) : 1;
+        const n = multi ? '' : C.lessonsOnDate(S, d).length;
+        $('#kPreview').textContent = multi ? days + ' Werktage werden eingetragen (je ganzer Tag).' : (scope === 'day' ? n + ' Stunde(n) an diesem Tag entfallen.' : 'Wähle die Stunden, die entfallen.');
+      };
+      b.querySelectorAll('#kKind button').forEach((x) => x.onclick = () => { kind = x.dataset.k; b.querySelectorAll('#kKind button').forEach((y) => y.classList.toggle('sel', y === x)); upd(); });
+      b.querySelectorAll('#kScope button').forEach((x) => x.onclick = () => { scope = x.dataset.s; b.querySelectorAll('#kScope button').forEach((y) => y.classList.toggle('sel', y === x)); upd(); });
+      $('#kDate').onchange = upd; $('#kTo').onchange = upd;
+      const sel = $('#kChild'); sel.onchange = () => $('#kNewChild').classList.toggle('hidden', sel.value !== '__new');
+      if (!S.children.length) { $('#kNewChild').classList.remove('hidden'); }
+      upd();
+      $('#kSave').onclick = () => {
+        const d = $('#kDate').value, to = $('#kTo').value;
+        if (!d) { toast('Bitte ein Datum wählen'); return; }
+        let child = '';
+        if (kind === 'kind') {
+          child = (sel.value === '__new' || !S.children.length) ? $('#kNewChild').value.trim() : sel.value;
+          if (!child) { toast('Bitte ein Kind wählen oder eintragen'); return; }
+        }
+        let sc = 'day';
+        if (scope === 'some' && !(to && to > d)) {
+          sc = []; b.querySelectorAll('#kLessons input:checked').forEach((x) => sc.push(x.value));
+          if (!sc.length) { toast('Bitte mindestens eine Stunde wählen'); return; }
+        }
+        const note = $('#kNote').value.trim();
+        const dates = to && to > d ? weekdaysBetween(d, to) : [d];
+        closeSheet();
+        mutate(dates.length > 1 ? dates.length + ' Tage eingetragen – Stunden verschoben' : 'Eingetragen – Stunden verschoben', () => {
+          if (child && S.children.indexOf(child) < 0) S.children.push(child);
+          dates.forEach((x) => S.sick.push({ id: C.uid(), date: x, kind: kind, child: child, note: note, scope: sc }));
+        });
+      };
+    });
+  }
+  function weekdaysBetween(a, b) { const out = []; let d = a; while (d <= b) { const w = C.parseIso(d).getDay(); if (w !== 0 && w !== 6) out.push(d); d = addDays(d, 1); } return out; }
+  function countWeekdays(a, b) { return weekdaysBetween(a, b).length; }
+
+  // ---------- Menü ----------
+  function openMenu() {
+    const last = S.lastExport ? new Date(S.lastExport) : null;
+    const h = '<div class="sheethead"><div><b>Menü</b></div><button class="x" data-close>×</button></div>' +
+      '<div class="btnrow col">' +
+      '<button class="btn primary" id="mExport">Excel exportieren (Backup)</button>' +
+      '<div class="small muted">' + (last ? 'Letzter Export: ' + last.toLocaleDateString('de-DE') + ' ' + last.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : 'Noch kein Export.') + '</div>' +
+      '<button class="btn" id="mImport">Excel einlesen (Stoffverteilungsplan oder Backup)</button>' +
+      '<button class="btn" id="mClasses">Klassen verwalten</button>' +
+      '<button class="btn" id="mHelp">Hilfe und Farben</button>' +
+      '<button class="btn ghost danger" id="mReset">Alle Daten auf diesem Gerät löschen</button>' +
+      '</div><p class="small muted">Version ' + VERSION + '</p>';
+    openSheet(h, (b) => {
+      b.querySelector('[data-close]').onclick = () => closeSheet();
+      $('#mExport', b).onclick = () => { closeSheet(); exportExcel(); };
+      $('#mImport', b).onclick = () => { closeSheet(); pickFile(); };
+      $('#mClasses', b).onclick = () => openClasses();
+      $('#mHelp', b).onclick = () => openHelp();
+      $('#mReset', b).onclick = () => {
+        if (!confirm('Wirklich alle Klassen, Stunden und Krankheitseinträge auf diesem Gerät löschen? Vorher ein Backup exportieren!')) return;
+        closeSheet(); mutate('Alles gelöscht', () => { S = C.emptyState(); });
+      };
+    });
+  }
+  function openClasses() {
+    let h = '<div class="sheethead"><div><b>Klassen verwalten</b></div><button class="x" data-close>×</button></div>';
+    S.classes.forEach((c, i) => {
+      h += '<div class="clsrow"><input data-ren="' + c.id + '" value="' + esc(c.name) + '"><button class="mini" data-up="' + i + '"' + (i ? '' : ' disabled') + '>▲</button><button class="mini" data-down="' + i + '"' + (i < S.classes.length - 1 ? '' : ' disabled') + '>▼</button><button class="mini danger" data-del="' + c.id + '">✕</button></div>';
+    });
+    h += '<p class="small muted">Der Name ist zugleich der Blattname in der Excel-Datei (max. 31 Zeichen). Neue Klassen kommen über die Excel-Datei dazu.</p>';
+    openSheet(h, (b) => {
+      b.querySelector('[data-close]').onclick = () => closeSheet();
+      b.querySelectorAll('[data-ren]').forEach((inp) => inp.onchange = () => {
+        const v = inp.value.trim().slice(0, 31); if (!v) return;
+        mutate('Umbenannt', () => { cls(inp.dataset.ren).name = v; });
+        openClasses();
+      });
+      const move = (i, d) => { mutate('', () => { const a = S.classes.splice(i, 1)[0]; S.classes.splice(i + d, 0, a); }); openClasses(); };
+      b.querySelectorAll('[data-up]').forEach((x) => x.onclick = () => move(+x.dataset.up, -1));
+      b.querySelectorAll('[data-down]').forEach((x) => x.onclick = () => move(+x.dataset.down, 1));
+      b.querySelectorAll('[data-del]').forEach((x) => x.onclick = () => {
+        const c = cls(x.dataset.del);
+        if (!confirm('Klasse „' + c.name + '“ mit allen Stunden löschen?')) return;
+        mutate('Klasse gelöscht', () => {
+          S.classes = S.classes.filter((k) => k !== c);
+          S.sick.forEach((e) => { if (Array.isArray(e.scope)) e.scope = e.scope.filter((r) => r.split('|')[0] !== c.id); });
+        });
+        openClasses();
+      });
+    });
+  }
+  function openHelp() {
+    const leg = [['dg', 'Dunkelgrün', 'fertig vorbereitet'], ['hg', 'Hellgrün', 'ich bin im Prozess des Vorbereitens'], ['ge', 'Gelb', 'zusätzliche Markierung'], ['or', 'Orange', 'Prüfung (Test, Schulaufgabe) – bleibt fest stehen'], ['red', 'Rot', 'entfällt – der Inhalt rutscht in die nächste freie Stunde']];
+    const h = '<div class="sheethead"><div><b>Hilfe</b></div><button class="x" data-close>×</button></div>' +
+      leg.map((l) => '<div class="legrow"><i class="dot big c-' + l[0] + '"></i><div><b>' + l[1] + '</b> – ' + l[2] + '</div></div>').join('') +
+      '<h3>Verschieben</h3><p class="small">Fällt eine Stunde aus (Rot oder Eintrag im Reiter „Krankheit“), rutschen alle folgenden Inhalte der Klasse eine Stunde nach hinten. Prüfungen (Orange), Ferien und Feiertage werden übersprungen. Löschst du den Krankheitseintrag, wird die Verschiebung rückgängig gemacht.</p>' +
+      '<h3>Austausch mit dem PC</h3><p class="small">„Excel exportieren“ erzeugt eine Datei mit einem Blatt pro Klasse sowie den Blättern „Krankheit“ und „Kinder“. Am PC bearbeiten (Status über die Auswahlliste setzen) und über „Excel einlesen“ wieder laden. Beim Einlesen werden die Daten auf dem Handy ersetzt.</p>' +
+      '<h3>Update der App</h3><p class="small">Erst „Excel exportieren“, dann alte App deinstallieren, neue installieren und das Backup über „Excel einlesen“ laden.</p>';
+    openSheet(h, (b) => { b.querySelector('[data-close]').onclick = () => closeSheet(); });
+  }
+
+  // ---------- Import / Export ----------
+  function pickFile() { const f = $('#file'); f.value = ''; f.click(); }
+  async function onFile(ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    try {
+      busy(true);
+      const buf = await file.arrayBuffer();
+      const wb = new window.ExcelJS.Workbook();
+      await wb.xlsx.load(buf);
+      busy(false);
+      const fmt = IO.detect(wb);
+      if (fmt === 'legacy') {
+        const sheets = IO.legacySheets(wb);
+        if (!sheets.length) { toast('In der Datei wurden keine Klassenblätter mit Datum gefunden.'); return; }
+        chooseSheets(wb, sheets);
+      } else {
+        confirmReplace(() => { const r = IO.importWorkbook(wb); applyImport(r.state, 'Backup eingelesen'); });
+      }
+    } catch (e) {
+      busy(false);
+      toast('Datei konnte nicht gelesen werden: ' + (e && e.message ? e.message : e));
+    }
+  }
+  function confirmReplace(go) {
+    if (!S.classes.length) { go(); return; }
+    if (confirm('Die Daten auf dem Handy werden durch die Datei ersetzt. Fortfahren?\n(Mit „Rückgängig“ kannst du den alten Stand direkt danach wiederholen.)')) go();
+  }
+  function chooseSheets(wb, sheets) {
+    const h = '<div class="sheethead"><div><b>Stoffverteilungsplan einlesen</b></div><button class="x" data-close>×</button></div>' +
+      '<p class="small">Welche Blätter sollen als Klassen übernommen werden?</p>' +
+      sheets.map((s) => '<label class="check"><input type="checkbox" value="' + esc(s.name) + '"' + (/arbeitszeit/i.test(s.name) ? '' : ' checked') + '> ' + esc(s.name) + ' <span class="muted">(' + s.lessons + ' Stunden)</span></label>').join('') +
+      '<p class="small muted">Übernommen werden: LP-Abschnitt → Sequenz, Inhalt → Thema, Vorbereitung → To-Do, weitere Spalten (GW, SRL, Bemerkung) → Notizen. Farben: Rot = entfällt, Dunkelgrün = fertig, Hellgrün = in Arbeit, Orange = Prüfung, Gelb = markiert. Bitte nach dem Einlesen stichprobenartig prüfen.</p>' +
+      '<div class="btnrow"><button class="btn primary" id="iGo">Einlesen</button></div>';
+    openSheet(h, (b) => {
+      b.querySelector('[data-close]').onclick = () => closeSheet();
+      $('#iGo', b).onclick = () => {
+        const pick = []; b.querySelectorAll('input:checked').forEach((x) => pick.push(x.value));
+        if (!pick.length) { toast('Bitte mindestens ein Blatt wählen'); return; }
+        closeSheet();
+        confirmReplace(() => { const r = IO.importWorkbook(wb, { sheets: pick }); applyImport(r.state, pick.length + ' Klassen eingelesen'); });
+      };
+    });
+  }
+  function applyImport(ns, msg) {
+    mutate(msg, () => { ns.lastExport = S.lastExport || null; S = ns; V.tab = 'week'; V.week = mondayOf(today()); });
+  }
+  async function exportExcel() {
+    try {
+      busy(true);
+      const wb = IO.buildWorkbook(window.ExcelJS, S);
+      const buf = await wb.xlsx.writeBuffer();
+      busy(false);
+      const name = 'Unterrichtsplaner_' + today() + '.xlsx';
+      const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      if (window.AndroidBridge && window.AndroidBridge.saveFile) {
+        window.AndroidBridge.saveFile(toBase64(buf), name, mime);
+      } else {
+        const blob = new Blob([buf], { type: mime });
+        const file = (typeof File !== 'undefined') ? new File([blob], name, { type: mime }) : null;
+        if (file && navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+          try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e && e.name === 'AbortError') return; download(blob, name); }
+        } else download(blob, name);
+      }
+      S.lastExport = new Date().toISOString(); save();
+    } catch (e) { busy(false); toast('Export fehlgeschlagen: ' + (e && e.message ? e.message : e)); }
+  }
+  window.uplanerSaved = function (ok, info) { toast(ok ? 'Gespeichert: ' + (info || '') : 'Nicht gespeichert' + (info ? ': ' + info : '')); };
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    toast('Datei gespeichert: ' + name);
+  }
+  function toBase64(buf) {
+    const bytes = new Uint8Array(buf); let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function busy(on) { $('#busy').classList.toggle('show', !!on); }
+
+  const VERSION = '1.0';
+  // ---------- Start ----------
+  document.addEventListener('DOMContentLoaded', () => {
+    $('#menuBtn').onclick = openMenu;
+    $('#file').onchange = onFile;
+    $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
+    render();
+    if (V.tab !== 'sick') scrollToday();
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+})();

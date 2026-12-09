@@ -1,0 +1,8 @@
+{
+  "name": "unterrichtsplaner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unterrichtsplaner: Klassen, Stunden, Farben, Krankheitstage mit Verschiebung, Excel-Austausch",
+  "scripts": { "build": "node build.js" },
+  "devDependencies": { "exceljs": "4.4.0" }
+}
