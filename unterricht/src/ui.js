@@ -122,13 +122,33 @@
       h += '<div class="thema">entfällt' + (r.blocked.reason ? ' – ' + esc(r.blocked.reason) : '') + '</div>';
       if (r.conflict) h += '<div class="warn">⚠ Prüfung „' + esc(r.conflict.thema || 'ohne Titel') + '“ liegt auf diesem Termin – bitte verlegen</div>';
     } else if (it && !C.itemEmpty(it)) {
-      if (withClass && it.seq) h += '<div class="seqmini">' + esc(it.seq) + '</div>';
-      h += '<div class="thema">' + (it.thema ? esc(it.thema) : '<span class="muted">' + (s.n > 1 ? '↳ Fortsetzung' : '(ohne Thema)') + '</span>') + (it.pin ? ' <span class="pin">fest</span>' : '') + '</div>';
-      if (it.todo) h += '<div class="todo">☐ ' + esc(it.todo) + '</div>';
-      if (it.notes) h += '<div class="notes">' + esc(it.notes) + '</div>';
+      if (withClass && it.seq) h += '<div class="seqmini">' + mk(it, 'seq') + '</div>';
+      h += '<div class="thema">' + (it.thema ? mk(it, 'thema') : '<span class="muted">' + (s.n > 1 ? '↳ Fortsetzung' : '(ohne Thema)') + '</span>') + (it.pin ? ' <span class="pin">fest</span>' : '') + '</div>';
+      h += fieldLines(it);
     } else h += '<div class="thema muted">' + (s.n > 1 && it ? '↳ Fortsetzung' : '–') + '</div>';
     h += '</div></div>';
     return h;
+  }
+
+  // Text eines Feldes, ggf. farbig hervorgehoben
+  function mk(it, k) {
+    const t = esc(it[k] || '');
+    const h = it.hl && it.hl[k];
+    return h && C.HL[h] ? '<mark class="hl hl-' + h + '">' + t + '</mark>' : t;
+  }
+  function fieldLines(it) {
+    let h = '';
+    if (it.todo) h += '<div class="todo">☐ ' + mk(it, 'todo') + '</div>';
+    if (it.material) h += '<div class="material"><span class="flab">Material:</span> ' + mk(it, 'material') + '</div>';
+    if (it.notes) h += '<div class="notes">' + mk(it, 'notes') + '</div>';
+    return h;
+  }
+  function hlPicker(k, cur) {
+    return '<span class="hlpick" data-f="' + k + '">' + [''].concat(Object.keys(C.HL)).map((c) =>
+      '<button type="button" class="hld' + (c ? ' hl-' + c : ' hl-none') + ((cur || '') === c ? ' sel' : '') + '" data-h="' + c + '" title="' + (c ? C.HL[c].label : 'keine Hervorhebung') + '" aria-label="' + (c ? C.HL[c].label : 'keine Hervorhebung') + '"></button>').join('') + '</span>';
+  }
+  function fieldBlock(it, k, inputHtml) {
+    return '<div class="flabel"><label>' + C.FIELD_LABELS[k] + '</label>' + hlPicker(k, it.hl && it.hl[k]) + '</div>' + inputHtml;
   }
 
   function bindRows(root) {
@@ -151,7 +171,7 @@
       skipSep = false;
       const wk = mondayOf(r.slot.date);
       if (wk !== lastWeek) { h += '<div class="weekhead">KW ' + kw(r.slot.date) + ' · ' + C.fmtDate(wk) + '–' + C.fmtDate(addDays(wk, 4)) + '</div>'; lastWeek = wk; }
-      if (!r.blocked && r.item && r.item.seq && r.item.seq !== lastSeq) { h += '<div class="seqhead">' + esc(r.item.seq) + '</div>'; lastSeq = r.item.seq; }
+      if (!r.blocked && r.item && r.item.seq && r.item.seq !== lastSeq) { h += '<div class="seqhead">' + mk(r.item, 'seq') + '</div>'; lastSeq = r.item.seq; }
       if (!anchorSet && r.slot.date >= today()) { h += '<div id="anchorToday"></div>'; anchorSet = true; }
       if (!r.blocked && r.slot.date >= today()) stats[(r.item && r.item.color) || 'none']++;
       h += lessonCard(c, r, false);
@@ -160,7 +180,7 @@
     if (over.length || L.lostPins.length) {
       h += '<div class="seqhead warnhead">Ohne Termin – über das Schuljahresende gerutscht</div>';
       over.concat(L.lostPins).forEach((it) => {
-        h += '<div class="row c-' + (it.color || 'none') + '" data-over="' + it.id + '"><div class="when"><b>ohne Termin</b></div><div class="body"><div class="thema">' + esc(it.thema || '(ohne Thema)') + '</div>' + (it.todo ? '<div class="todo">☐ ' + esc(it.todo) + '</div>' : '') + '</div></div>';
+        h += '<div class="row c-' + (it.color || 'none') + '" data-over="' + it.id + '"><div class="when"><b>ohne Termin</b></div><div class="body"><div class="thema">' + (it.thema ? mk(it, 'thema') : '(ohne Thema)') + '</div>' + fieldLines(it) + '</div></div>';
       });
     }
     h = '<div class="clshead"><h2>' + esc(c.name) + '</h2><div class="legend small">ab heute: <i class="dot c-dg"></i>' + stats.dg + ' fertig · <i class="dot c-hg"></i>' + stats.hg + ' in Arbeit · <i class="dot c-or"></i>' + stats.or + ' Prüfung · ' + stats.none + ' ohne Status</div></div>' + h;
@@ -280,10 +300,13 @@
     h += '<div class="chiprow" id="colors">' + CHIPS.map((p) => '<button class="cchip c-' + (p[0] || 'none') + (p[0] === color ? ' sel' : '') + '" data-col="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>';
     h += '<div id="redBox" class="hidden"><label>Grund für den Ausfall (optional)</label><input id="fReason" placeholder="z. B. Wandertag, Fortbildung"><p class="small muted">Der Inhalt dieser Stunde rutscht in die nächste freie Stunde, alle folgenden ebenso. Prüfungen bleiben stehen.</p></div>';
     h += '<div id="pinBox" class="' + (it.pin ? '' : 'hidden') + '"><label>Termin der Prüfung</label>' + (it.pin ? pinSelect(c, L, it, s.key) : '') + '</div>';
-    h += '<label>Sequenz</label><input id="fSeq" list="seqList" value="' + esc(it.seq) + '"><datalist id="seqList">' + seqs.map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist>';
-    h += '<label>Thema</label><input id="fThema" value="' + esc(it.thema) + '">';
-    h += '<label>To-Do</label><textarea id="fTodo" rows="2">' + esc(it.todo) + '</textarea>';
-    h += '<label>Bemerkungen / Notizen</label><textarea id="fNotes" rows="3">' + esc(it.notes) + '</textarea>';
+    const hl = Object.assign({}, it.hl || {});
+    h += fieldBlock(it, 'seq', '<input id="f-seq" list="seqList" value="' + esc(it.seq) + '"><datalist id="seqList">' + seqs.map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist>');
+    h += fieldBlock(it, 'thema', '<input id="f-thema" value="' + esc(it.thema) + '">');
+    h += fieldBlock(it, 'todo', '<textarea id="f-todo" rows="2">' + esc(it.todo) + '</textarea>');
+    h += fieldBlock(it, 'material', '<textarea id="f-material" rows="2">' + esc(it.material || '') + '</textarea>');
+    h += fieldBlock(it, 'notes', '<textarea id="f-notes" rows="3">' + esc(it.notes) + '</textarea>');
+    h += '<p class="small muted">Die Punkte neben einem Feld markieren dieses Feld farbig (Rot, Grün, Gelb, Blau, Violett), unabhängig vom Status der Stunde.</p>';
     h += '<div class="btnrow"><button class="btn primary" id="bSave">Speichern</button></div>';
     h += '<details class="more"><summary>Stunden verschieben</summary><div class="btnrow col">' +
       '<button class="btn" id="bInsert">Leere Stunde davor einfügen (alles ab hier rutscht nach hinten)</button>' +
@@ -297,13 +320,22 @@
         $('#redBox', b).classList.toggle('hidden', color !== 'red');
       });
       bindPinSelect(b, c, it.pin ? it : null);
+      const tint = (k) => { const el = $('#f-' + k, b); el.style.background = hl[k] ? C.HL[hl[k]].bg : ''; };
+      C.FIELDS.forEach(tint);
+      b.querySelectorAll('.hlpick').forEach((pk) => pk.querySelectorAll('.hld').forEach((d) => d.onclick = () => {
+        const k = pk.dataset.f;
+        if (d.dataset.h) hl[k] = d.dataset.h; else delete hl[k];
+        pk.querySelectorAll('.hld').forEach((x) => x.classList.toggle('sel', x === d));
+        tint(k);
+      }));
       $('#bSave', b).onclick = () => {
-        const f = { seq: $('#fSeq').value.trim(), thema: $('#fThema').value.trim(), todo: $('#fTodo').value.trim(), notes: $('#fNotes').value.trim() };
+        const f = { hl: {} };
+        C.FIELDS.forEach((k) => { f[k] = $('#f-' + k, b).value.trim(); if (hl[k] && f[k]) f.hl[k] = hl[k]; });
         const reason = $('#fReason').value.trim();
         closeSheet();
         mutate(color === 'red' ? 'Stunde entfällt – Inhalte verschoben' : 'Gespeichert', () => {
           let item = r.item && c.items.indexOf(r.item) >= 0 ? r.item : null;
-          const needItem = f.seq || f.thema || f.todo || f.notes || (color && color !== 'red');
+          const needItem = f.seq || f.thema || f.todo || f.material || f.notes || (color && color !== 'red');
           if (!item && needItem) item = C.ensureItem(S, c, key);
           if (item) Object.assign(item, f);
           if (color === 'red') { C.blockSlot(c, key, reason || 'entfällt'); return; }
@@ -499,7 +531,7 @@
     const h = '<div class="sheethead"><div><b>Stoffverteilungsplan einlesen</b></div><button class="x" data-close>×</button></div>' +
       '<p class="small">Welche Blätter sollen als Klassen übernommen werden?</p>' +
       sheets.map((s) => '<label class="check"><input type="checkbox" value="' + esc(s.name) + '"' + (/arbeitszeit/i.test(s.name) ? '' : ' checked') + '> ' + esc(s.name) + ' <span class="muted">(' + s.lessons + ' Stunden)</span></label>').join('') +
-      '<p class="small muted">Übernommen werden: LP-Abschnitt → Sequenz, Inhalt → Thema, Vorbereitung → To-Do, weitere Spalten (GW, SRL, Bemerkung) → Notizen. Farben: Rot = entfällt, Dunkelgrün = fertig, Hellgrün = in Arbeit, Orange = Prüfung, Gelb = markiert. Bitte nach dem Einlesen stichprobenartig prüfen.</p>' +
+      '<p class="small muted">Übernommen werden: LP-Abschnitt → Sequenz, Inhalt → Thema, Vorbereitung → To-Do, Material → Material, weitere Spalten (GW, SRL, Bemerkung) → Notizen. Farben: Rot = entfällt, Dunkelgrün = fertig, Hellgrün = in Arbeit, Orange = Prüfung, Gelb = markiert. Bitte nach dem Einlesen stichprobenartig prüfen.</p>' +
       '<div class="btnrow"><button class="btn primary" id="iGo">Einlesen</button></div>';
     openSheet(h, (b) => {
       b.querySelector('[data-close]').onclick = () => closeSheet();
@@ -549,7 +581,7 @@
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.0';
+  const VERSION = '1.1';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;

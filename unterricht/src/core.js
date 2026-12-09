@@ -12,6 +12,16 @@
     or: { label: 'Orange – Prüfung (fest)', short: 'Prüfung', bg: '#ffa726', fg: '#3a2100', xl: 'FFFFB74D' },
   };
   const RED = { label: 'Rot – entfällt', short: 'entfällt', bg: '#e57373', fg: '#3b0000', xl: 'FFE57373' };
+  // Hervorhebungen einzelner Felder (unabhängig vom Status der Stunde)
+  const HL = {
+    r: { label: 'Rot', bg: '#ef9a9a', xl: 'FFEF9A9A' },
+    g: { label: 'Grün', bg: '#a5d6a7', xl: 'FFA5D6A7' },
+    y: { label: 'Gelb', bg: '#fff59d', xl: 'FFFFF59D' },
+    b: { label: 'Blau', bg: '#90caf9', xl: 'FF90CAF9' },
+    v: { label: 'Violett', bg: '#ce93d8', xl: 'FFCE93D8' },
+  };
+  const FIELDS = ['seq', 'thema', 'todo', 'material', 'notes'];
+  const FIELD_LABELS = { seq: 'Sequenz', thema: 'Thema', todo: 'To-Do', material: 'Material', notes: 'Bemerkungen / Notizen' };
   const STATUS_TO_COLOR = { 'fertig': 'dg', 'in arbeit': 'hg', 'markiert': 'ge', 'prüfung': 'or', 'pruefung': 'or' };
   const SICK_KINDS = { ich: 'krank', kind: 'Kind krank', sonst: 'Sonstiges' };
   const AUTO = '(automatisch)';
@@ -26,11 +36,13 @@
 
   function newItem(f) {
     f = f || {};
-    return { id: uid(), seq: f.seq || '', thema: f.thema || '', todo: f.todo || '', notes: f.notes || '', color: f.color || '', pin: f.pin || null };
+    const hl = {};
+    if (f.hl) FIELDS.forEach(function (k) { if (f.hl[k] && HL[f.hl[k]]) hl[k] = f.hl[k]; });
+    return { id: uid(), seq: f.seq || '', thema: f.thema || '', todo: f.todo || '', material: f.material || '', notes: f.notes || '', hl: hl, color: f.color || '', pin: f.pin || null };
   }
 
   function itemEmpty(it) {
-    return !it || (!it.seq && !it.thema && !it.todo && !it.notes && !it.color && !it.pin);
+    return !it || (!it.seq && !it.thema && !it.todo && !it.material && !it.notes && !it.color && !it.pin && !(it.hl && Object.keys(it.hl).length));
   }
 
   // Slots aus einer Liste {date|null, label} bauen; Schlüssel = Datum#n (n = wievielte Stunde der Klasse an dem Tag)
@@ -219,7 +231,7 @@
   }
 
   const api = {
-    uid, COLORS, RED, STATUS_TO_COLOR, SICK_KINDS, AUTO, emptyState, newClass, newItem, itemEmpty, buildSlots,
+    uid, COLORS, RED, HL, FIELDS, FIELD_LABELS, STATUS_TO_COLOR, SICK_KINDS, AUTO, emptyState, newClass, newItem, itemEmpty, buildSlots,
     sickReason, sickHits, layout, findRow, placeItemAt, ensureItem, setColor, insertEmptyBefore, deleteItem,
     blockSlot, unblockSlot, movePin, trimItems, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,
   };

@@ -4,7 +4,8 @@
   const Core = (typeof module !== 'undefined' && module.exports) ? require('./core.js') : root.Core;
 
   const RESERVED = ['Hinweise', 'Krankheit', 'Kinder', 'Dateneingabe', 'Schultage'];
-  const HEAD = ['Nr.', 'Datum', 'Tag', 'Std.', 'Sequenz', 'Thema', 'To-Do', 'Notizen', 'Status', 'Ausfallgrund'];
+  const HEAD = ['Nr.', 'Datum', 'Tag', 'Std.', 'Sequenz', 'Thema', 'To-Do', 'Material', 'Notizen', 'Status', 'Ausfallgrund'];
+  const FCOL = { seq: 5, thema: 6, todo: 7, material: 8, notes: 9 }; // Spalten der Textfelder im Export
   const STATUS_LIST = ['fertig', 'in Arbeit', 'markiert', 'Prüfung', 'entfällt', 'ohne Termin'];
 
   // ---------- Hilfen ----------
@@ -106,6 +107,18 @@
     return 'other';
   }
   function cellClass(cell, theme) { return classify(fillHsl(cell, theme)); }
+  // Hervorhebung eines Textfeldes: 'r' | 'g' | 'y' | 'b' | 'v' | ''
+  function cellHl(cell, theme) {
+    const hsl = fillHsl(cell, theme);
+    if (!hsl) return '';
+    const h = hsl[0], s = hsl[1], l = hsl[2];
+    if (s < 0.2 || l > 0.97 || l < 0.1) return '';
+    if (h < 14 || h >= 340) return 'r';
+    if (h < 70) return 'y';
+    if (h < 170) return 'g';
+    if (h < 250) return 'b';
+    return 'v';
+  }
 
   // ---------- Formaterkennung ----------
   function findHeader(ws, required) {
@@ -170,8 +183,8 @@
     const col = function (n) { return M[norm(n)] || 0; };
     const cDate = col('Datum'), cA = col('Fortlaufende Stunde'), cWd = col('Wochentag');
     const cSeq1 = col('LP - Abschnitt') || col('LP-Abschnitt'), cSeq2 = col('Stunde LP-Abschnitt');
-    const cThema = col('Inhalt'), cTodo = col('Vorbereitung');
-    const used = [cDate, cA, cWd, cSeq1, cSeq2, cThema, cTodo];
+    const cThema = col('Inhalt'), cTodo = col('Vorbereitung'), cMat = col('Material');
+    const used = [cDate, cA, cWd, cSeq1, cSeq2, cThema, cTodo, cMat];
     const noteCols = [];
     const hdr = ws.getRow(h.row);
     let lastHeadCol = 0;
@@ -252,7 +265,7 @@
       }).filter(Boolean).join('\n');
       const seq = [seq1[r] || '', seq2[r] || ''].filter(Boolean).join(' – ');
       slotList.push({ date: date, label: '' });
-      rowsInfo.push({ red: red, reason: texts.join(' · '), item: { seq: seq, thema: thema, todo: cTodo ? txt(row.getCell(cTodo).value) : '', notes: notes, color: color } });
+      rowsInfo.push({ red: red, reason: texts.join(' · '), item: { seq: seq, thema: thema, todo: cTodo ? txt(row.getCell(cTodo).value) : '', material: cMat ? txt(row.getCell(cMat).value) : '', notes: notes, color: color } });
     }
     const cls = Core.newClass(ws.name);
     cls.slots = Core.buildSlots(slotList);
@@ -277,16 +290,18 @@
     const h = findHeader(ws, ['Datum', 'Thema', 'Status']);
     if (!h) return null;
     const M = h.map; const col = function (n) { return M[norm(n)] || 0; };
-    const C = { date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund') };
-    const contentCols = [C.seq, C.thema, C.todo, C.notes].filter(Boolean);
+    const C = { date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund') };
+    // Statusfarbe nur aus den Randspalten (Nr., Datum, Tag, Std.); Textfelder tragen Hervorhebungen
+    const statusCols = [col('Nr'), C.date, col('Tag'), col('Std')].filter(Boolean);
     const slotList = [], info = [], over = [];
     for (let r = h.row + 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
       const get = function (c) { return c ? txt(row.getCell(c).value) : ''; };
       const date = C.date ? cellDate(row.getCell(C.date).value) : null;
       const status = get(C.status).toLowerCase();
-      const content = { seq: get(C.seq), thema: get(C.thema), todo: get(C.todo), notes: get(C.notes), color: '' };
-      const hasContent = !!(content.seq || content.thema || content.todo || content.notes);
+      const content = { seq: get(C.seq), thema: get(C.thema), todo: get(C.todo), material: get(C.material), notes: get(C.notes), color: '', hl: {} };
+      Core.FIELDS.forEach(function (k) { if (C[k] && content[k]) { const h = cellHl(row.getCell(C[k]), theme); if (h) content.hl[k] = h; } });
+      const hasContent = !!(content.seq || content.thema || content.todo || content.material || content.notes);
       if (!date) {
         if (status === 'ohne termin') { content.color = Core.STATUS_TO_COLOR[status] || ''; over.push(content); continue; }
         const label = [content.thema, content.seq, content.notes, get(C.reason)].filter(Boolean).join(' · ');
@@ -296,7 +311,7 @@
       let st = status;
       if (!st) { // Farbe als Ersatz, falls nur eingefärbt wurde
         let cl = null;
-        [C.thema, C.seq, C.date].concat(contentCols).forEach(function (c) { if (!cl && c) { const k = cellClass(row.getCell(c), theme); if (k && k !== 'other') cl = k; } });
+        statusCols.forEach(function (c) { if (!cl && c) { const k = cellClass(row.getCell(c), theme); if (k && k !== 'other') cl = k; } });
         if (cl === 'red') st = 'entfällt';
         else if (cl) st = { dg: 'fertig', hg: 'in arbeit', ge: 'markiert', or: 'prüfung' }[cl];
       }
@@ -393,6 +408,13 @@
     used[n.toLowerCase()] = true;
     return n;
   }
+  function hlCells(row, it) {
+    if (!it || !it.hl) return;
+    Object.keys(FCOL).forEach(function (k) {
+      const h = it.hl[k];
+      if (h && Core.HL[h]) row.getCell(FCOL[k]).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: Core.HL[h].xl } };
+    });
+  }
   function xDate(iso) { const p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
 
   function buildWorkbook(ExcelJS, state) {
@@ -428,6 +450,7 @@
       ['Zeilen mit Ausfallgrund „… ' + Core.AUTO + '“ kommen aus dem Blatt „Krankheit“. Nicht von Hand ändern: Krankheitstage nur im Blatt „Krankheit“ eintragen oder löschen.'],
       ['Wichtig: Eine Zeile mit Status „entfällt“ hat keinen eigenen Inhalt. Wenn du am PC eine Stunde auf „entfällt“ setzt, rutscht ihr Inhalt beim Einlesen automatisch nach hinten.'],
       ['Zeilen ohne Datum (z. B. Ferien) sind Trennzeilen.'],
+      ['Die Statusfarbe steht in den Spalten Nr. bis Std. und bei Status. Die Textfelder (Sequenz, Thema, To-Do, Material, Notizen) kannst du zusätzlich einzeln einfärben, um etwas hervorzuheben: Rot, Grün, Gelb, Blau oder Violett (Zellfarbe).'],
       ['Spalten „Nr.“, „Tag“ und „Std.“ werden beim Einlesen neu berechnet.'],
     ];
     lines.forEach(function (l) { hi.addRow(l); });
@@ -445,57 +468,59 @@
       const ws = wb.addWorksheet(safeSheetName(cls.name, used), { views: [{ state: 'frozen', ySplit: 1 }] });
       ws.columns = [
         { header: HEAD[0], width: 5 }, { header: HEAD[1], width: 11 }, { header: HEAD[2], width: 5 }, { header: HEAD[3], width: 5 },
-        { header: HEAD[4], width: 24 }, { header: HEAD[5], width: 36 }, { header: HEAD[6], width: 28 }, { header: HEAD[7], width: 36 },
-        { header: HEAD[8], width: 12 }, { header: HEAD[9], width: 26 },
+        { header: HEAD[4], width: 24 }, { header: HEAD[5], width: 36 }, { header: HEAD[6], width: 28 }, { header: HEAD[7], width: 28 }, { header: HEAD[8], width: 36 },
+        { header: HEAD[9], width: 12 }, { header: HEAD[10], width: 26 },
       ];
       headStyle(ws.getRow(1));
       const L = Core.layout(state, cls);
       L.rows.forEach(function (r) {
         if (r.type === 'sep') {
-          const row = ws.addRow(['', null, '', '', '', r.label, '', '', '', '']);
+          const row = ws.addRow(['', null, '', '', '', r.label, '', '', '', '', '']);
           row.font = { bold: true, italic: true };
           return;
         }
         const s = r.slot;
-        let vals;
+        let vals, hlItem = null;
         if (r.blocked) {
           const auto = !r.blocked.manual;
           const reason = r.blocked.reason + (auto ? ' ' + Core.AUTO : '');
           if (r.conflict) {
             const it = r.conflict;
-            vals = ['', xDate(s.date), Core.wd(s.date), s.n, it.seq, it.thema, it.todo, it.notes, 'Prüfung', reason];
-          } else vals = ['', xDate(s.date), Core.wd(s.date), s.n, '', '', '', '', 'entfällt', reason];
+            vals = ['', xDate(s.date), Core.wd(s.date), s.n, it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason];
+            hlItem = it;
+          } else vals = ['', xDate(s.date), Core.wd(s.date), s.n, '', '', '', '', '', 'entfällt', reason];
         } else {
           const it = r.item || {};
-          vals = [r.nr, xDate(s.date), Core.wd(s.date), s.n, it.seq || '', it.thema || '', it.todo || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', ''];
+          vals = [r.nr, xDate(s.date), Core.wd(s.date), s.n, it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', ''];
+          hlItem = r.item;
         }
-        ws.addRow(vals);
+        hlCells(ws.addRow(vals), hlItem);
       });
       L.overflow.forEach(function (it) {
         if (Core.itemEmpty(it)) return;
-        ws.addRow(['', null, '', '', it.seq, it.thema, it.todo, it.notes, 'ohne Termin', '']);
+        hlCells(ws.addRow(['', null, '', '', it.seq, it.thema, it.todo, it.material || '', it.notes, 'ohne Termin', '']), it);
       });
       const last = Math.max(ws.rowCount, 2) + 60;
       for (let r = 2; r <= ws.rowCount; r++) {
         const row = ws.getRow(r);
         row.getCell(2).numFmt = 'dd.mm.yyyy';
-        for (let c = 1; c <= 10; c++) {
+        for (let c = 1; c <= 11; c++) {
           const cell = row.getCell(c);
           cell.border = border;
           cell.alignment = { vertical: 'top', wrapText: c >= 5 };
         }
       }
-      const ref = 'A2:J' + last;
+      const ref = 'A2:D' + last + ' J2:K' + last;
       ws.addConditionalFormatting({
         ref: ref,
         rules: [
           ['entfällt', Core.RED.xl], ['fertig', Core.COLORS.dg.xl], ['in Arbeit', Core.COLORS.hg.xl], ['markiert', Core.COLORS.ge.xl], ['Prüfung', Core.COLORS.or.xl],
         ].map(function (p, i) {
-          return { type: 'expression', priority: i + 1, formulae: ['$I2="' + p[0] + '"'], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: p[1] } } } };
+          return { type: 'expression', priority: i + 1, formulae: ['$J2="' + p[0] + '"'], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: p[1] } } } };
         }),
       });
-      ws.dataValidations.add('I2:I' + last, { type: 'list', allowBlank: true, showErrorMessage: false, formulae: ['"' + STATUS_LIST.join(',') + '"'] });
-      ws.autoFilter = { from: 'A1', to: 'J1' };
+      ws.dataValidations.add('J2:J' + last, { type: 'list', allowBlank: true, showErrorMessage: false, formulae: ['"' + STATUS_LIST.join(',') + '"'] });
+      ws.autoFilter = { from: 'A1', to: 'K1' };
     });
 
     // Krankheit
