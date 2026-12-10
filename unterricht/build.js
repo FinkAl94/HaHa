@@ -25,4 +25,17 @@ const copies = [
 ];
 let total = html.length;
 for (const [from, to] of copies) { fs.copyFileSync(from, path.join(dist, 'lib', to)); total += fs.statSync(from).size; }
+// Desktop: eine einzige HTML-Datei inkl. Texterkennung (per Doppelklick im Browser öffnen)
+const read = (f) => fs.readFileSync(f, 'utf8');
+const plain = (id, txt) => { if (/<\/script|<!--/i.test(txt)) throw new Error(id + ' enthält unzulässige Zeichenfolge'); return '<script type="text/plain" id="' + id + '">' + txt + '</script>'; };
+const desk = [
+  '<script>' + safe(read(copies[0][0])) + '</script>',
+  plain('tt-worker', read(copies[1][0])),
+  plain('tt-core', read(copies[2][0])),
+  plain('tt-deu', fs.readFileSync(copies[4][0]).toString('base64')),
+].join('\n');
+const deskHtml = html.replace('</body>', () => desk + '\n</body>').replace(/<link rel="manifest"[^>]*>\s*/, '')
+  .replace('href="icon.svg"', () => 'href="data:image/svg+xml;base64,' + Buffer.from(src('icon.svg')).toString('base64') + '"');
+fs.writeFileSync(path.join(dist, 'Unterrichtsplaner.html'), deskHtml);
+console.log('dist/Unterrichtsplaner.html', (deskHtml.length / 1048576).toFixed(1) + ' MB');
 console.log('dist/index.html', (html.length / 1024).toFixed(0) + ' KB, gesamt', (total / 1048576).toFixed(1) + ' MB');

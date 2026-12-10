@@ -1356,7 +1356,26 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Texterkennung konnte nicht geladen werden (' + src + ').')); document.head.appendChild(s); });
   }
+  // Desktop-Einzeldatei: alles ist in der HTML-Datei eingebettet (funktioniert auch per Doppelklick, file://)
+  function embedded() { return document.getElementById('tt-worker') && document.getElementById('tt-core') && document.getElementById('tt-deu'); }
+  let embedUrl = null;
+  const VIRT = 'https://tesseract.invalid';
+  function embeddedWorkerUrl() {
+    if (embedUrl) return embedUrl;
+    const txt = (id) => document.getElementById(id).textContent;
+    // Kern direkt im Worker ausführen; importScripts(Kern) überspringen, fetch(Sprachdaten) aus der Datei bedienen
+    const pre = '\n;(function(){var V=' + JSON.stringify(VIRT) + ';var imp=self.importScripts;self.importScripts=function(){var a=[].slice.call(arguments).filter(function(u){return String(u).indexOf(V)!==0});if(a.length)return imp.apply(self,a)};' +
+      'var f=self.fetch;self.fetch=function(u){if(String(u).indexOf(V)===0){var b=atob(self.__DEU.replace(/\\s+/g,""));var d=new Uint8Array(b.length);for(var i=0;i<b.length;i++)d[i]=b.charCodeAt(i);return Promise.resolve(new Response(d,{status:200}))}return f.apply(self,arguments)}})();\n';
+    embedUrl = URL.createObjectURL(new Blob([txt('tt-core'), '\n;self.__DEU=' + JSON.stringify(txt('tt-deu')) + ';', pre, txt('tt-worker')], { type: 'application/javascript' }));
+    return embedUrl;
+  }
   async function getWorker(onStatus) {
+    if (embedded()) {
+      return root.Tesseract.createWorker('deu', 1, {
+        workerPath: embeddedWorkerUrl(), corePath: VIRT + '/core.js', langPath: VIRT, gzip: true, workerBlobURL: false, cacheMethod: 'none',
+        logger: (m) => { if (onStatus && m && m.status) onStatus(m.status, m.progress); },
+      });
+    }
     if (!root.Tesseract) { tessLoading = tessLoading || loadScript('lib/tesseract.min.js'); await tessLoading; }
     const base = new URL('lib/', location.href).href;
     return root.Tesseract.createWorker('deu', 1, {

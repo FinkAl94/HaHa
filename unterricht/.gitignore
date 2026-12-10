@@ -4,3 +4,4 @@ node_modules/
 *.apk
 dist/lib/
 build/
+dist/Unterrichtsplaner.html
