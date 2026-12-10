@@ -3,7 +3,7 @@
   'use strict';
   const Core = (typeof module !== 'undefined' && module.exports) ? require('./core.js') : root.Core;
 
-  const RESERVED = ['Hinweise', 'Krankheit', 'Kinder', 'Dateneingabe', 'Schultage', 'Stundenplan', 'Schuljahr'];
+  const RESERVED = ['Hinweise', 'Krankheit', 'Kinder', 'Dateneingabe', 'Schultage', 'Stundenplan', 'Schuljahr', 'Einstellungen'];
   const WDN = ['Mo', 'Di', 'Mi', 'Do', 'Fr'];
   const HEAD = ['Nr.', 'Datum', 'Tag', 'Std.', 'Sequenz', 'Thema', 'To-Do', 'Material', 'Notizen', 'Status', 'Ausfallgrund', 'Ordner/Links'];
   const FCOL = { seq: 5, thema: 6, todo: 7, material: 8, notes: 9 }; // Spalten der Textfelder im Export
@@ -406,6 +406,10 @@
     }
     const sick = wb.getWorksheet('Krankheit');
     if (sick) importSick(sick, state);
+    const es = wb.getWorksheet('Einstellungen');
+    if (es) for (let r = 2; r <= es.rowCount; r++) {
+      if (txt(es.getRow(r).getCell(1).value) === 'OneDrive-Web') state.onedrive = Core.oneDriveWeb(txt(es.getRow(r).getCell(2).value)) || null;
+    }
     const sj = wb.getWorksheet('Schuljahr');
     if (sj) {
       const cal = { start: null, end: null, free: [] };
@@ -556,7 +560,7 @@
         const row = ws.getRow(r);
         row.getCell(2).numFmt = 'dd.mm.yyyy';
         const lc = row.getCell(12), lt = txt(lc.value);
-        if (lt && lt.indexOf('\n') < 0) { const lk = Core.parseLinks(lt)[0]; if (lk && lk.url) { lc.value = { text: lt, hyperlink: lk.url }; lc.font = { color: { argb: 'FF1565C0' }, underline: true }; } }
+        if (lt && lt.indexOf('\n') < 0) { const lk = Core.parseLinks(lt, { web: state.onedrive || null, preferWeb: true })[0]; if (lk && lk.url) { lc.value = { text: lt, hyperlink: lk.url }; lc.font = { color: { argb: 'FF1565C0' }, underline: true }; } }
         for (let c = 1; c <= 12; c++) {
           const cell = row.getCell(c);
           cell.border = border;
@@ -629,6 +633,13 @@
       Core.coursesOf(c).forEach(function (k) { sp.getCell('H' + mr).value = k; sp.getCell('I' + mr).value = c.name; mr++; });
     });
     sp.getColumn(8).width = 22; sp.getColumn(9).width = 22;
+
+    // Einstellungen (gelten für alle Geräte)
+    const es = wb.addWorksheet('Einstellungen');
+    es.columns = [{ header: 'Einstellung', width: 22 }, { header: 'Wert', width: 70 }];
+    headStyle(es.getRow(1));
+    es.addRow(['OneDrive-Web', state.onedrive ? 'https://' + state.onedrive.host + '/personal/' + state.onedrive.user : '']);
+    es.addRow(['Hinweis', 'Web-Adresse des OneDrive (Schulkonto) für Ordner-Links der Form „OneDrive: Ordner/Unterordner“.']);
 
     // Schuljahr
     const cal = state.calendar || Core.defaultCalendar();

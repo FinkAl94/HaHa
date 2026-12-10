@@ -166,11 +166,17 @@
     if (it.links) h += '<div class="links">' + linksHtml(it) + '</div>';
     return h;
   }
+  // OneDrive: Web-Adresse gilt für alle Geräte (in den Daten), lokaler Ordner je Gerät
+  const ODKEY = 'uplaner-onedrive-local';
+  const isAndroid = () => !!window.AndroidBridge;
+  function odLocal() { if (isAndroid()) return ''; try { return localStorage.getItem(ODKEY) || ''; } catch (e) { return ''; } }
+  function setOdLocal(v) { try { if (v) localStorage.setItem(ODKEY, v); else localStorage.removeItem(ODKEY); } catch (e) { /* egal */ } }
+  function linkCtx() { return { local: odLocal() || null, web: S.onedrive || null, preferWeb: isAndroid() || location.protocol !== 'file:' }; }
   // Ordner/Links als anklickbare Chips
   function linksHtml(it) {
-    return C.parseLinks(it.links).map((l) => l.url
-      ? '<a class="flink' + (l.local ? ' local' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener" data-local="' + (l.local ? 1 : 0) + '" title="' + esc(l.target) + '">' + (l.local ? '📁 ' : '🔗 ') + esc(l.label) + '</a>'
-      : '<span class="flink bad" title="Kein gültiger Pfad und keine Webadresse">' + esc(l.label) + '</span>').join('');
+    return C.parseLinks(it.links, linkCtx()).map((l) => l.url
+      ? '<a class="flink' + (l.local ? ' local' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener" data-local="' + (l.local ? 1 : 0) + '" title="' + esc(l.target) + '">' + (l.local || l.onedrive ? '📁 ' : '🔗 ') + esc(l.label) + '</a>'
+      : '<span class="flink bad" title="' + esc(l.hint || 'Kein gültiger Pfad und keine Webadresse') + '">' + esc(l.label) + (l.hint ? ' ⚙' : '') + '</span>').join('');
   }
   // Klicks auf Links: nicht die Stunde öffnen; lokale Ordner gehen nur in der PC-Datei
   document.addEventListener('click', (ev) => {
@@ -179,7 +185,7 @@
     ev.stopPropagation();
     if (window.AndroidBridge) {
       ev.preventDefault();
-      if (a.dataset.local === '1') toast('Ordner auf dem PC lassen sich nur in der PC-Version öffnen.');
+      if (a.dataset.local === '1') toast('Ordner auf dem PC lassen sich nur am PC öffnen. Tipp: Ordner aus OneDrive verwenden (Menü → OneDrive).');
       else if (window.AndroidBridge.openUrl) window.AndroidBridge.openUrl(a.href);
       return;
     }
@@ -421,7 +427,7 @@
     h += fieldBlock(it, 'notes', '<textarea id="f-notes" rows="3">' + esc(it.notes) + '</textarea>');
     h += '<div class="flabel"><label>Ordner / Links</label></div><textarea id="f-links" rows="2" placeholder="z. B. C:\\Users\\…\\OneDrive\\Mathe\\7\\Kap 3\\Stunde 4">' + esc(it.links || '') + '</textarea>' +
       '<div id="linkPrev" class="links">' + (it.links ? linksHtml(it) : '') + '</div>' +
-      '<p class="small muted">Je Zeile ein Ordner oder eine Datei (im Explorer: Rechtsklick → „Als Pfad kopieren“, dann hier einfügen) oder eine Webadresse, z. B. ein OneDrive-Link. Optional mit Bezeichnung: „AB Terme | C:\\…“.</p>';
+      '<p class="small muted">Je Zeile ein Ordner oder eine Datei (im Explorer: Rechtsklick → „Als Pfad kopieren“, dann hier einfügen) oder eine Webadresse. Optional mit Bezeichnung: „AB Terme | …“. Pfade in deinem OneDrive werden beim Speichern zu „OneDrive: …“ – sie funktionieren dann auf jedem PC und am Handy (Menü → OneDrive).</p>';
     h += '<p class="small muted">Die Punkte neben einem Feld markieren dieses Feld farbig (Rot, Grün, Gelb, Blau, Violett), unabhängig vom Status der Stunde.</p>';
     h += '<div class="btnrow"><button class="btn primary" id="bSave">Speichern</button></div>';
     h += '<details class="more"><summary>Stunden verschieben</summary><div class="btnrow col">' +
@@ -448,7 +454,12 @@
       $('#bSave', b).onclick = () => {
         const f = { hl: {} };
         C.FIELDS.forEach((k) => { f[k] = $('#f-' + k, b).value.trim(); if (hl[k] && f[k]) f.hl[k] = hl[k]; });
-        f.links = $('#f-links', b).value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join('\n');
+        let root = odLocal(); let found = '';
+        f.links = $('#f-links', b).value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map((x) => {
+          if (!root && !isAndroid()) { const t = x.indexOf(' | ') > 0 ? x.slice(x.indexOf(' | ') + 3) : x; const r = C.oneDriveRootOf(t.replace(/^file:\/\/\//i, '')); if (r && /^[a-zA-Z]:/.test(r)) { root = r; found = r; } }
+          return C.toOneDriveRel(x, root || null);
+        }).join('\n');
+        if (found) { setOdLocal(found); setTimeout(() => toast('OneDrive-Ordner dieses PCs erkannt: ' + found), 1200); }
         const reason = $('#fReason').value.trim();
         closeSheet();
         mutate(color === 'red' ? 'Stunde entfällt – Inhalte verschoben' : 'Gespeichert', () => {
@@ -571,6 +582,7 @@
       '<button class="btn" id="mStore">Speicherdatei (automatisch laden und speichern)' + (SY() && SY().info().on ? ' ✓' : '') + '</button>' +
       '<button class="btn" id="mTT">Stundenplan (Bild einlesen, Klassen anlegen)</button>' +
       '<button class="btn" id="mCal">Schuljahr und freie Tage</button>' +
+      '<button class="btn" id="mOD">OneDrive für Ordner-Links' + (S.onedrive ? ' ✓' : '') + '</button>' +
       '<button class="btn" id="mClasses">Klassen verwalten</button>' +
       '<button class="btn" id="mHelp">Hilfe und Farben</button>' +
       '<button class="btn ghost danger" id="mReset">Alle Daten auf diesem Gerät löschen</button>' +
@@ -582,6 +594,7 @@
       $('#mClasses', b).onclick = () => openClasses();
       $('#mTT', b).onclick = () => openTimetable();
       $('#mStore', b).onclick = () => openStorage();
+      $('#mOD', b).onclick = () => openOneDrive();
       $('#mCal', b).onclick = () => openCalendar();
       $('#mHelp', b).onclick = () => openHelp();
       $('#mReset', b).onclick = () => {
@@ -797,6 +810,39 @@
     draw();
   }
 
+  // ---------- OneDrive für Ordner-Links ----------
+  function openOneDrive() {
+    const w = S.onedrive;
+    let h = '<div class="sheethead"><div><b>OneDrive (Schulkonto) für Ordner-Links</b></div><button class="x" data-close>×</button></div>';
+    h += '<p class="small">Liegen die Ordner zu deinen Stunden im OneDrive deines Schulkontos, speichert die App sie als „OneDrive: Mathe/7/Kapitel 3“. Am PC öffnet sich dann der Ordner auf der Festplatte, am Handy (und an PCs ohne OneDrive-Ordner) die OneDrive-Webseite bzw. die OneDrive-App.</p>';
+    h += '<label>1. Web-Adresse deines OneDrive (einmalig, gilt für alle Geräte)</label><input id="odWeb" placeholder="https://…-my.sharepoint.com/personal/…" value="' + (w ? esc('https://' + w.host + '/personal/' + w.user) : '') + '">' +
+      '<p class="small muted">So geht’s: OneDrive im Browser öffnen (office.com → OneDrive), irgendeinen Ordner anklicken und die Adresse aus der Adresszeile hier einfügen. Die App nimmt nur den Anfang.</p>';
+    if (!isAndroid()) {
+      h += '<label>2. OneDrive-Ordner auf diesem PC</label><input id="odLocal" placeholder="C:\\Users\\…\\OneDrive - Schulname" value="' + esc(odLocal()) + '">' +
+        '<p class="small muted">Im Explorer links auf „OneDrive – Schulname“ klicken, dann in die Adresszeile klicken und den Pfad kopieren. Wird meist automatisch erkannt, sobald du einen Pfad aus OneDrive einfügst.</p>';
+    }
+    h += '<div id="odTest" class="small pad"></div><div class="btnrow"><button class="btn primary" id="odSave">Speichern</button></div>';
+    openSheet(h, (b) => {
+      b.querySelector('[data-close]').onclick = () => closeSheet();
+      const test = () => {
+        const web = C.oneDriveWeb($('#odWeb').value.trim());
+        const loc = $('#odLocal') ? $('#odLocal').value.trim() : '';
+        let t = $('#odWeb').value.trim() && !web ? '<span class="warnred">Die Web-Adresse wurde nicht erkannt. Sie muss „-my.sharepoint.com/personal/…“ enthalten.</span>' : '';
+        if (web) { const u = C.parseLinks('OneDrive: Mathe', { web: web, preferWeb: true })[0].url; t += 'Erkannt ✓ – Test: <a class="flink" href="' + esc(u) + '" target="_blank" rel="noopener">🔗 Ordner „Mathe“ im Browser</a> (falls es ihn gibt)'; }
+        $('#odTest').innerHTML = t;
+        return { web: web, loc: loc };
+      };
+      $('#odWeb').oninput = test; test();
+      $('#odSave').onclick = () => {
+        const r = test();
+        if ($('#odWeb').value.trim() && !r.web) return;
+        if ($('#odLocal')) setOdLocal(r.loc.replace(/[\\/]+$/, ''));
+        closeSheet();
+        mutate('OneDrive gespeichert', () => { S.onedrive = r.web || null; });
+      };
+    });
+  }
+
   // ---------- Speicherdatei ----------
   const SY = () => window.UplanerSync;
   async function wbBytes() {
@@ -953,7 +999,7 @@
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.4';
+  const VERSION = '1.5';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;

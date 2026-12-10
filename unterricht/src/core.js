@@ -161,7 +161,27 @@
 
   /* Ordner/Links einer Stunde: eine Zeile je Eintrag, optional „Bezeichnung | Ziel“.
      Ziel: Webadresse (https://…, z. B. OneDrive-Freigabe) oder Ordner/Datei auf dem PC (C:\…, \\Server\…, file://…) */
-  function parseLinks(str) {
+  function fileUrl(path) {
+    const enc = (x) => encodeURI(x.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F');
+    if (/^[a-zA-Z]:[\\/]/.test(path)) return 'file:///' + enc(path);
+    if (/^\\\\[^\\]/.test(path)) return 'file:' + enc(path);
+    return null;
+  }
+  /* OneDrive (Schulkonto): Web-Adresse aus einer beliebigen OneDrive-Adresse des Kontos ableiten
+     -> { host, user } für https://<host>/personal/<user>/… */
+  function oneDriveWeb(any) {
+    const m = String(any || '').match(/^https?:\/\/([^/]+-my\.sharepoint\.com)\/(?:.*?)personal(?:\/|%2F)([^/%?&#]+)/i);
+    return m ? { host: m[1].toLowerCase(), user: m[2] } : null;
+  }
+  // lokalen OneDrive-Ordner aus einem Pfad erkennen (…\OneDrive - Schulname\…)
+  function oneDriveRootOf(path) {
+    const m = String(path || '').match(/^(.*?[\\/]OneDrive(?: - [^\\/]+)?)(?:[\\/]|$)/i);
+    return m ? m[1] : null;
+  }
+  /* ctx (optional): { local: 'C:\\Users\\…\\OneDrive - Schule', web: {host,user}, preferWeb: bool }
+     Einträge „OneDrive: Mathe/7/Kap 3“ werden je Gerät aufgelöst */
+  function parseLinks(str, ctx) {
+    ctx = ctx || {};
     return String(str || '').split(/\r?\n/).map(function (line) {
       line = line.trim();
       if (!line) return null;
@@ -169,21 +189,44 @@
       const bar = line.indexOf(' | ');
       if (bar > 0) { label = line.slice(0, bar).trim(); target = line.slice(bar + 3).trim(); }
       target = target.replace(/^"(.*)"$/, '$1');
-      let url = null, local = false;
-      if (/^https?:\/\//i.test(target)) url = target;
+      let url = null, local = false, od = null, hint = '';
+      const om = target.match(/^onedrive:\s*(.*)$/i);
+      if (om) {
+        od = om[1].replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+        const useLocal = ctx.local && !(ctx.preferWeb && ctx.web);
+        if (useLocal) { url = fileUrl(ctx.local.replace(/[\\/]+$/, '') + '\\' + od.replace(/\//g, '\\')); local = true; }
+        else if (ctx.web) {
+          const base = '/personal/' + ctx.web.user;
+          url = 'https://' + ctx.web.host + base + '/_layouts/15/onedrive.aspx?id=' + encodeURIComponent(base + '/Documents' + (od ? '/' + od : ''));
+        } else if (ctx.local) { url = fileUrl(ctx.local.replace(/[\\/]+$/, '') + '\\' + od.replace(/\//g, '\\')); local = true; }
+        else hint = 'OneDrive ist auf diesem Gerät noch nicht eingerichtet (Menü → OneDrive)';
+      }
+      else if (/^https?:\/\//i.test(target)) url = target;
       else if (/^file:\/\//i.test(target)) { url = target; local = true; }
-      else if (/^[a-zA-Z]:[\\/]/.test(target)) { url = 'file:///' + encodeURI(target.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F'); local = true; }
-      else if (/^\\\\[^\\]/.test(target)) { url = 'file:' + encodeURI(target.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F'); local = true; }
+      else { url = fileUrl(target); local = !!url; }
       if (!label) {
-        const parts = target.replace(/[\\/]+$/, '').split(/[\\/]/);
-        if (url && !local) {
+        const parts = (od !== null ? od : target).replace(/[\\/]+$/, '').split(/[\\/]/);
+        if (url && !local && od === null) {
           const host = (target.match(/^https?:\/\/([^/?#]+)/i) || [])[1] || target;
           label = /1drv\.ms|onedrive|sharepoint/i.test(host) ? 'OneDrive' : host.replace(/^www\./, '');
-        } else label = decodeSafe(parts[parts.length - 1] || target);
+        } else label = decodeSafe(parts[parts.length - 1] || target) || 'OneDrive';
         if (label.length > 40) label = label.slice(0, 37) + '…';
       }
-      return { label: label, target: target, url: url, local: local };
+      return { label: label, target: target, url: url, local: local, onedrive: od !== null, hint: hint };
     }).filter(Boolean);
+  }
+  /* beim Speichern: Pfade im lokalen OneDrive-Ordner in „OneDrive: …“ umwandeln (geräteunabhängig) */
+  function toOneDriveRel(line, localRoot) {
+    const bar = line.indexOf(' | ');
+    const label = bar > 0 ? line.slice(0, bar + 3) : '';
+    let t = (bar > 0 ? line.slice(bar + 3) : line).trim().replace(/^"(.*)"$/, '$1');
+    if (/^file:\/\/\//i.test(t)) t = decodeSafe(t.slice(8)).replace(/\//g, '\\');
+    const root = localRoot || oneDriveRootOf(t);
+    if (!root || !/^[a-zA-Z]:[\\/]|^\\\\/.test(t)) return line;
+    const r = root.replace(/[\\/]+$/, '');
+    if (t.toLowerCase().replace(/\//g, '\\').indexOf(r.toLowerCase().replace(/\//g, '\\')) !== 0) return line;
+    const rest = t.slice(r.length).replace(/^[\\/]+/, '').replace(/\\/g, '/');
+    return label + 'OneDrive: ' + rest;
   }
   function decodeSafe(x) { try { return decodeURIComponent(x); } catch (e) { return x; } }
 
@@ -393,7 +436,7 @@
     uid, COLORS, RED, HL, FIELDS, FIELD_LABELS, STATUS_TO_COLOR, SICK_KINDS, AUTO, emptyState, newClass, newItem, itemEmpty, buildSlots,
     sickReason, sickHits, layout, findRow, placeItemAt, ensureItem, setColor, insertEmptyBefore, deleteItem,
     blockSlot, unblockSlot, movePin, trimItems, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,
-    defaultCalendar, freeOn, generateSlotList, applyTimetable, suggestClass, currentMapping, coursesOf, parseLinks, normName, addDaysIso, std: function (slot) { return slot.p || slot.n; },
+    defaultCalendar, freeOn, generateSlotList, applyTimetable, suggestClass, currentMapping, coursesOf, parseLinks, toOneDriveRel, oneDriveWeb, oneDriveRootOf, normName, addDaysIso, std: function (slot) { return slot.p || slot.n; },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;
