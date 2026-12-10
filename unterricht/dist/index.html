@@ -121,6 +121,48 @@ details.more summary{color:var(--muted);font-size:14px;padding:6px 0}
 .seg button{flex:1;border:0;background:#fff;padding:10px 6px;font-size:14.5px;color:var(--ink)}
 .seg button+button{border-left:1px solid #cfd5db}
 .seg button.sel{background:var(--accent);color:#fff;font-weight:600}
+main.wide{max-width:1600px}
+.toolbar .grow{flex:1}
+.small-seg{flex:0 0 auto}
+.small-seg button{padding:7px 14px;font-size:13.5px}
+.wgridwrap{margin-top:10px}
+table.wgrid{border-collapse:separate;border-spacing:6px 0;width:100%;table-layout:fixed;min-width:760px}
+table.wgrid th.pcol{width:46px;text-align:center;color:var(--muted);font-weight:600;vertical-align:top;padding-top:10px;font-size:14px}
+table.wgrid th.pcol small{display:block;font-weight:400;font-size:11px;line-height:1.3;margin-top:2px}
+table.wgrid thead th.gday{position:sticky;top:var(--hh,0px);z-index:2;background:var(--bg);padding:0 0 4px;text-align:left;font-weight:400;vertical-align:bottom}
+table.wgrid .gday .dayhead{margin:10px 2px 2px;flex-wrap:wrap}
+table.wgrid td{vertical-align:top;padding:0;border-top:1px solid var(--line)}
+table.wgrid td.tcol{background:rgba(30,136,229,.06)}
+.row.gcard{display:block;margin:5px 0;padding:7px 9px;border-left-width:5px;font-size:14px}
+.row.gcard .gname{font-weight:700;font-size:13px;color:var(--muted)}
+.row.gcard .thema{font-size:14px;line-height:1.25}
+.row.gcard .todo,.row.gcard .material{font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row.gcard .notes{font-size:12.5px;-webkit-line-clamp:2}
+.row.gcard .warn{font-size:12px}
+.ctwrap{margin-top:6px}
+table.ctab{border-collapse:collapse;width:100%;min-width:980px;table-layout:fixed;font-size:14px;background:var(--card)}
+table.ctab thead th{position:sticky;top:var(--hh,0px);z-index:2;background:#37474f;color:#fff;text-align:left;font-weight:600;padding:8px 8px;font-size:13px}
+table.ctab th.st,table.ctab td.st{width:7px;padding:0}
+table.ctab .cd{width:118px} table.ctab .cs{width:44px}
+table.ctab td{padding:7px 8px;border-top:1px solid var(--line);vertical-align:top;word-wrap:break-word;white-space:pre-line}
+table.ctab td small{display:block;color:var(--muted);font-size:11px}
+table.ctab td.ct{font-weight:600}
+table.ctab td.cq{color:var(--muted);font-size:13px}
+table.ctab td.cn{color:var(--muted);font-size:13.5px}
+table.ctab tr.crow{cursor:pointer;border-left:0}
+table.ctab tr.crow:hover td{filter:brightness(.97)}
+table.ctab tr.crow.past{opacity:.72}
+table.ctab tr.crow.today td{background:rgba(21,101,192,.07)}
+table.ctab tr.c-dg td{background:var(--dg-t)} table.ctab tr.c-dg td.st{background:var(--dg)}
+table.ctab tr.c-hg td{background:var(--hg-t)} table.ctab tr.c-hg td.st{background:var(--hg)}
+table.ctab tr.c-ge td{background:var(--ge-t)} table.ctab tr.c-ge td.st{background:var(--ge)}
+table.ctab tr.c-or td{background:var(--or-t)} table.ctab tr.c-or td.st{background:var(--or)}
+table.ctab tr.c-red td{background:var(--red-t);color:#b71c1c} table.ctab tr.c-red td.st{background:var(--red)}
+table.ctab tr.c-none td.st{background:#cfd8dc}
+table.ctab tr.cweek td{background:var(--bg);font-size:12.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;padding:12px 8px 4px;border-top:0}
+table.ctab tr.cweek.warnhead td{color:var(--red)}
+table.ctab tr.csep td{background:#eceff1;color:var(--muted);font-weight:600;text-align:center;font-size:13px}
+table.ctab tr.canchor td{padding:0;border:0;height:0}
 .ttwrap{overflow-x:auto;margin:8px -4px}
 table.tt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12.5px}
 table.tt th{font-weight:600;color:var(--muted);padding:4px 2px;font-size:12px}
@@ -1450,9 +1492,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function loadView() {
     let v = {};
     try { v = JSON.parse(localStorage.getItem(VKEY)) || {}; } catch (e) { v = {}; }
-    return { tab: v.tab || 'week', week: mondayOf(today()), showPast: false };
+    return { tab: v.tab || 'week', week: mondayOf(today()), showPast: false, layout: v.layout || 'auto' };
   }
-  function saveView() { try { localStorage.setItem(VKEY, JSON.stringify({ tab: V.tab })); } catch (e) { /* egal */ } }
+  function saveView() { try { localStorage.setItem(VKEY, JSON.stringify({ tab: V.tab, layout: V.layout })); } catch (e) { /* egal */ } }
+  const WIDE = 900;
+  const useGrid = () => V.layout === 'grid' || (V.layout === 'auto' && window.innerWidth >= WIDE);
   function mutate(msg, fn) {
     undoStack.push(JSON.stringify(S));
     if (undoStack.length > 40) undoStack.shift();
@@ -1514,6 +1558,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function render() {
     renderTabs();
     const main = $('#main');
+    main.classList.remove('wide');
+    const hd = document.querySelector('header'); if (hd) document.documentElement.style.setProperty('--hh', hd.offsetHeight + 'px');
     if (!S.classes.length) { main.innerHTML = emptyHtml(); bindEmpty(); return; }
     if (V.tab === 'sick') renderSick(main);
     else if (V.tab === 'week' || !cls(V.tab)) { V.tab = V.tab === 'sick' ? 'sick' : 'week'; renderWeek(main); }
@@ -1560,6 +1606,21 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return h;
   }
 
+  // kompakte Karte für die Wochentabelle
+  function gridCard(c, r) {
+    const s = r.slot, it = r.item;
+    let h = '<div class="row gcard ' + statusClass(r) + (s.date < today() ? ' past' : '') + '" data-cls="' + c.id + '" data-key="' + esc(s.key) + '" title="' + esc(c.name) + '">';
+    h += '<div class="gname">' + esc(c.name) + (it && it.pin ? ' <span class="pin">fest</span>' : '') + '</div>';
+    if (r.blocked) {
+      h += '<div class="thema">entfällt' + (r.blocked.reason ? ' – ' + esc(r.blocked.reason) : '') + '</div>';
+      if (r.conflict) h += '<div class="warn">⚠ Prüfung „' + esc(r.conflict.thema || 'ohne Titel') + '“ verlegen</div>';
+    } else if (it && !C.itemEmpty(it)) {
+      h += '<div class="thema">' + (it.thema ? mk(it, 'thema') : '<span class="muted">' + (s.n > 1 ? '↳ Fortsetzung' : '(ohne Thema)') + '</span>') + '</div>';
+      h += fieldLines(it);
+    } else h += '<div class="thema muted">' + (s.n > 1 && it ? '↳ Fortsetzung' : '–') + '</div>';
+    return h + '</div>';
+  }
+
   // Text eines Feldes, ggf. farbig hervorgehoben
   function mk(it, k) {
     const t = esc(it[k] || '');
@@ -1582,7 +1643,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   function bindRows(root) {
-    root.querySelectorAll('.row[data-key]').forEach((el) => el.onclick = () => openLesson(el.dataset.cls, el.dataset.key));
+    root.querySelectorAll('.row[data-key], tr.crow[data-key]').forEach((el) => el.onclick = () => openLesson(el.dataset.cls, el.dataset.key));
   }
 
   // Klasse
@@ -1595,7 +1656,43 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     let h = '<div class="toolbar"><button class="btn" id="btnToday">Heute</button>' +
       (hidden ? '<button class="btn ghost" id="btnPast">Frühere anzeigen (' + hidden + ')</button>' : (V.showPast ? '<button class="btn ghost" id="btnPast">Frühere ausblenden</button>' : '')) + '</div>';
     let lastSeq = null, lastWeek = null, anchorSet = false, skipSep = !V.showPast;
-    L.rows.forEach((r) => {
+    const grid = useGrid();
+    main.classList.toggle('wide', grid);
+    h = h.replace('</div>', '<span class="grow"></span><div class="seg small-seg" id="cLayout"><button data-l="list"' + (grid ? '' : ' class="sel"') + '>Liste</button><button data-l="grid"' + (grid ? ' class="sel"' : '') + '>Tabelle</button></div></div>');
+    if (grid) {
+      const N = 8;
+      h += '<div class="ctwrap"><table class="ctab"><thead><tr><th class="st"></th><th class="cd">Datum</th><th class="cs">Std.</th><th>Sequenz</th><th>Thema</th><th>To-Do</th><th>Material</th><th>Notizen</th></tr></thead><tbody>';
+      L.rows.forEach((r) => {
+        if (r.type === 'sep') { if (!skipSep) h += '<tr class="csep"><td colspan="' + N + '">' + esc(r.label) + '</td></tr>'; return; }
+        if (!V.showPast && r.slot.date < from) return;
+        skipSep = false;
+        const s1 = r.slot, it = r.item;
+        const wk = mondayOf(s1.date);
+        if (wk !== lastWeek) { h += '<tr class="cweek"><td colspan="' + N + '">KW ' + kw(s1.date) + ' · ' + C.fmtDate(wk) + '–' + C.fmtDate(addDays(wk, 4)) + '</td></tr>'; lastWeek = wk; }
+        if (!anchorSet && s1.date >= today()) { h += '<tr id="anchorToday" class="canchor"><td colspan="' + N + '"></td></tr>'; anchorSet = true; }
+        if (!r.blocked && s1.date >= today()) stats[(it && it.color) || 'none']++;
+        const cls = statusClass(r) + (s1.date === today() ? ' today' : '') + (s1.date < today() ? ' past' : '');
+        h += '<tr class="crow ' + cls + '" data-cls="' + c.id + '" data-key="' + esc(s1.key) + '"><td class="st"></td><td class="cd">' + esc(dlabel(s1.date)) + (r.nr ? '<small>#' + r.nr + '</small>' : '') + '</td><td class="cs">' + C.std(s1) + '.</td>';
+        if (r.blocked) {
+          h += '<td></td><td class="ct" colspan="4"><b>entfällt' + (r.blocked.reason ? ' – ' + esc(r.blocked.reason) : '') + '</b>' + (r.conflict ? '<div class="warn">⚠ Prüfung „' + esc(r.conflict.thema || 'ohne Titel') + '“ liegt auf diesem Termin – bitte verlegen</div>' : '') + '</td>';
+        } else if (it && !C.itemEmpty(it)) {
+          const newSeq = it.seq && it.seq !== lastSeq; if (it.seq) lastSeq = it.seq;
+          h += '<td class="cq">' + (newSeq ? mk(it, 'seq') : (it.seq ? '<span class="muted">〃</span>' : '')) + '</td>' +
+            '<td class="ct">' + (it.thema ? mk(it, 'thema') : '<span class="muted">' + (s1.n > 1 ? '↳ Fortsetzung' : '') + '</span>') + (it.pin ? ' <span class="pin">fest</span>' : '') + '</td>' +
+            '<td>' + mk(it, 'todo') + '</td><td>' + mk(it, 'material') + '</td><td class="cn">' + mk(it, 'notes') + '</td>';
+        } else h += '<td></td><td class="ct muted">' + (s1.n > 1 && it ? '↳ Fortsetzung' : '–') + '</td><td></td><td></td><td></td>';
+        h += '</tr>';
+      });
+      const over = L.overflow.filter((i) => !C.itemEmpty(i));
+      if (over.length || L.lostPins.length) {
+        h += '<tr class="cweek warnhead"><td colspan="' + N + '">Ohne Termin – über das Schuljahresende gerutscht</td></tr>';
+        over.concat(L.lostPins).forEach((it) => {
+          h += '<tr class="crow c-' + (it.color || 'none') + '" data-over="' + it.id + '"><td class="st"></td><td class="cd">ohne Termin</td><td></td><td>' + mk(it, 'seq') + '</td><td class="ct">' + mk(it, 'thema') + '</td><td>' + mk(it, 'todo') + '</td><td>' + mk(it, 'material') + '</td><td class="cn">' + mk(it, 'notes') + '</td></tr>';
+        });
+      }
+      h += '</tbody></table></div>';
+    }
+    if (!grid) L.rows.forEach((r) => {
       if (r.type === 'sep') { if (!skipSep) h += '<div class="sepbar">' + esc(r.label) + '</div>'; return; }
       if (!V.showPast && r.slot.date < from) return;
       skipSep = false;
@@ -1606,8 +1703,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (!r.blocked && r.slot.date >= today()) stats[(r.item && r.item.color) || 'none']++;
       h += lessonCard(c, r, false);
     });
-    const over = L.overflow.filter((i) => !C.itemEmpty(i));
-    if (over.length || L.lostPins.length) {
+    const over = grid ? [] : L.overflow.filter((i) => !C.itemEmpty(i));
+    if (!grid && (over.length || L.lostPins.length)) {
       h += '<div class="seqhead warnhead">Ohne Termin – über das Schuljahresende gerutscht</div>';
       over.concat(L.lostPins).forEach((it) => {
         h += '<div class="row c-' + (it.color || 'none') + '" data-over="' + it.id + '"><div class="when"><b>ohne Termin</b></div><div class="body"><div class="thema">' + (it.thema ? mk(it, 'thema') : '(ohne Thema)') + '</div>' + fieldLines(it) + '</div></div>';
@@ -1619,9 +1716,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     main.querySelectorAll('[data-over]').forEach((el) => el.onclick = () => openOverflow(c.id, el.dataset.over));
     $('#btnToday').onclick = () => scrollToday(true);
     const bp = $('#btnPast'); if (bp) bp.onclick = () => { V.showPast = !V.showPast; render(); };
+    main.querySelectorAll('#cLayout button').forEach((x) => x.onclick = () => { V.layout = x.dataset.l; render(); scrollToday(); });
   }
   function scrollToday(smooth) {
-    setTimeout(() => { const a = $('#anchorToday'); if (a) { const y = a.getBoundingClientRect().top + window.scrollY - 120; window.scrollTo({ top: Math.max(0, y), behavior: smooth ? 'smooth' : 'auto' }); } }, 0);
+    setTimeout(() => { const a = $('#anchorToday'); if (a) { const y = a.getBoundingClientRect().top + window.scrollY - 120 - (useGrid() && V.tab !== 'week' ? 40 : 0); window.scrollTo({ top: Math.max(0, y), behavior: smooth ? 'smooth' : 'auto' }); } }, 0);
   }
 
   // Woche
@@ -1635,28 +1733,62 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       L.rows.forEach((r) => { if (r.type === 'lesson' && per[r.slot.date]) per[r.slot.date].push({ c: c, r: r }); });
     });
     const st = { tot: 0, dg: 0, hg: 0, none: 0, todo: 0 };
+    days.forEach((d) => per[d].forEach((x) => {
+      if (!x.r.blocked) { st.tot++; const col = x.r.item && x.r.item.color; if (col === 'dg' || col === 'or') st.dg++; else if (col === 'hg') st.hg++; else st.none++; if (x.r.item && x.r.item.todo) st.todo++; }
+    }));
+    const grid = useGrid();
+    main.classList.toggle('wide', grid);
     let h = '<div class="weeknav"><button class="btn" id="wPrev">‹</button><div class="wtitle"><b>KW ' + kw(mon) + '</b><span>' + C.fmtDate(mon) + '–' + C.fmtDate(addDays(mon, 4), true) + '</span></div><button class="btn" id="wNext">›</button></div>';
-    h += '<div class="toolbar"><button class="btn" id="wToday">Diese Woche</button><button class="btn sickbtn" id="wSick">+ Krankheitstag</button></div>';
-    let body = '';
-    days.forEach((d, i) => {
-      const list = per[d];
-      if (i === 5 && !list.length) return;
-      const sick = S.sick.filter((e) => e.date === d);
-      body += '<div class="dayhead' + (d === today() ? ' istoday" id="anchorToday' : '') + '"><b>' + esc(dlabel(d)) + '</b>' + (sick.length ? '<span class="sickchip">' + esc(sick.map(C.sickReason).join(', ')) + '</span>' : '') + '<button class="mini" data-sickday="' + d + '">krank…</button></div>';
-      if (!list.length) body += '<div class="muted small pad">kein Unterricht</div>';
-      list.sort((a, b) => (a.r.slot.p && b.r.slot.p && a.r.slot.p !== b.r.slot.p) ? a.r.slot.p - b.r.slot.p : a.c === b.c ? a.r.slot.n - b.r.slot.n : S.classes.indexOf(a.c) - S.classes.indexOf(b.c));
-      list.forEach((x) => {
-        body += lessonCard(x.c, x.r, true);
-        if (!x.r.blocked) { st.tot++; const col = x.r.item && x.r.item.color; if (col === 'dg' || col === 'or') st.dg++; else if (col === 'hg') st.hg++; else st.none++; if (x.r.item && x.r.item.todo) st.todo++; }
-      });
-    });
+    h += '<div class="toolbar"><button class="btn" id="wToday">Diese Woche</button><button class="btn sickbtn" id="wSick">+ Krankheitstag</button><span class="grow"></span><div class="seg small-seg" id="wLayout"><button data-l="list"' + (grid ? '' : ' class="sel"') + '>Liste</button><button data-l="grid"' + (grid ? ' class="sel"' : '') + '>Tabelle</button></div></div>';
     h += '<div class="weekstats"><span><b>' + st.tot + '</b> Stunden</span><span><i class="dot c-dg"></i><b>' + st.dg + '</b> fertig/Prüfung</span><span><i class="dot c-hg"></i><b>' + st.hg + '</b> in Arbeit</span><span><b>' + st.none + '</b> offen</span><span>☐ <b>' + st.todo + '</b> To-Dos</span></div>';
+    const sortList = (list) => list.sort((a, b) => (a.r.slot.p && b.r.slot.p && a.r.slot.p !== b.r.slot.p) ? a.r.slot.p - b.r.slot.p : a.c === b.c ? a.r.slot.n - b.r.slot.n : S.classes.indexOf(a.c) - S.classes.indexOf(b.c));
+    const dayHead = (d, tag) => {
+      const sick = S.sick.filter((e) => e.date === d);
+      const inner = '<b>' + esc(dlabel(d)) + '</b>' + (sick.length ? '<span class="sickchip">' + esc(sick.map(C.sickReason).join(', ')) + '</span>' : '') + '<button class="mini" data-sickday="' + d + '">krank…</button>';
+      if (tag === 'th') return '<th class="gday"><div class="dayhead' + (d === today() ? ' istoday' : '') + '">' + inner + '</div></th>';
+      return '<div class="dayhead' + (d === today() ? ' istoday" id="anchorToday' : '') + '">' + inner + '</div>';
+    };
+    let body = '';
+    if (grid) {
+      const gd = days.filter((d, i) => i < 5 || per[d].length);
+      const hasP = gd.every((d) => per[d].every((x) => x.r.slot.p));
+      // ohne Stundenplan-Stunden: der Reihe nach (1., 2., … Stunde des Tages bei dir)
+      const pos = new Map();
+      if (!hasP) gd.forEach((d) => sortList(per[d]).forEach((x, i) => pos.set(x, i + 1)));
+      const rowOf = (x) => hasP ? x.r.slot.p : pos.get(x);
+      const rowsP = [];
+      gd.forEach((d) => per[d].forEach((x) => { const p = rowOf(x); if (rowsP.indexOf(p) < 0) rowsP.push(p); }));
+      rowsP.sort((a, b) => a - b);
+      if (!hasP) body += '<div class="small muted pad">Für einige Reiter sind die Stundenzeiten unbekannt (aus dem Stoffverteilungsplan). Die Stunden stehen deshalb nur in der Reihenfolge des Tages. Über Menü → Stundenplan kannst du sie zuordnen.</div>';
+      const pers = (S.timetable && S.timetable.periods) || [];
+      body += '<div class="wgridwrap"><table class="wgrid"><thead><tr><th class="pcol"></th>' + gd.map((d) => dayHead(d, 'th')).join('') + '</tr></thead><tbody>';
+      if (!rowsP.length) body += '<tr><td></td><td colspan="' + gd.length + '" class="muted pad">In dieser Woche kein Unterricht.</td></tr>';
+      rowsP.forEach((p) => {
+        const per1 = pers.find((x) => x.n === p);
+        body += '<tr><th class="pcol">' + (hasP ? p + '.' : '') + (hasP && per1 ? '<small>' + esc(per1.start) + '<br>' + esc(per1.end) + '</small>' : '') + '</th>';
+        gd.forEach((d) => {
+          const cell = sortList(per[d].filter((x) => rowOf(x) === p));
+          body += '<td' + (d === today() ? ' class="tcol"' : '') + '>' + cell.map((x) => gridCard(x.c, x.r)).join('') + '</td>';
+        });
+        body += '</tr>';
+      });
+      body += '</tbody></table></div>';
+    } else {
+      days.forEach((d, i) => {
+        const list = per[d];
+        if (i === 5 && !list.length) return;
+        body += dayHead(d, 'div');
+        if (!list.length) body += '<div class="muted small pad">kein Unterricht</div>';
+        sortList(list).forEach((x) => { body += lessonCard(x.c, x.r, true); });
+      });
+    }
     main.innerHTML = h + body;
     bindRows(main);
     $('#wPrev').onclick = () => { V.week = addDays(V.week, -7); render(); };
     $('#wNext').onclick = () => { V.week = addDays(V.week, 7); render(); };
     $('#wToday').onclick = () => { V.week = mondayOf(today()); render(); scrollToday(true); };
     $('#wSick').onclick = () => openSickForm(today());
+    main.querySelectorAll('#wLayout button').forEach((x) => x.onclick = () => { V.layout = x.dataset.l; render(); });
     main.querySelectorAll('[data-sickday]').forEach((b) => b.onclick = () => openSickForm(b.dataset.sickday));
   }
 
@@ -2189,10 +2321,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.2';
+  const VERSION = '1.3';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;
+    let lastGrid = useGrid();
+    window.addEventListener('resize', () => { const g = useGrid(); if (g !== lastGrid) { lastGrid = g; if (V.tab !== 'sick' && !sheetOpen) render(); } });
     $('#file').onchange = onFile;
     $('#imgfile').onchange = onImage;
     $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
