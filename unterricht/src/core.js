@@ -159,6 +159,34 @@
     return touched;
   }
 
+  /* Ordner/Links einer Stunde: eine Zeile je Eintrag, optional „Bezeichnung | Ziel“.
+     Ziel: Webadresse (https://…, z. B. OneDrive-Freigabe) oder Ordner/Datei auf dem PC (C:\…, \\Server\…, file://…) */
+  function parseLinks(str) {
+    return String(str || '').split(/\r?\n/).map(function (line) {
+      line = line.trim();
+      if (!line) return null;
+      let label = '', target = line;
+      const bar = line.indexOf(' | ');
+      if (bar > 0) { label = line.slice(0, bar).trim(); target = line.slice(bar + 3).trim(); }
+      target = target.replace(/^"(.*)"$/, '$1');
+      let url = null, local = false;
+      if (/^https?:\/\//i.test(target)) url = target;
+      else if (/^file:\/\//i.test(target)) { url = target; local = true; }
+      else if (/^[a-zA-Z]:[\\/]/.test(target)) { url = 'file:///' + encodeURI(target.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F'); local = true; }
+      else if (/^\\\\[^\\]/.test(target)) { url = 'file:' + encodeURI(target.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F'); local = true; }
+      if (!label) {
+        const parts = target.replace(/[\\/]+$/, '').split(/[\\/]/);
+        if (url && !local) {
+          const host = (target.match(/^https?:\/\/([^/?#]+)/i) || [])[1] || target;
+          label = /1drv\.ms|onedrive|sharepoint/i.test(host) ? 'OneDrive' : host.replace(/^www\./, '');
+        } else label = decodeSafe(parts[parts.length - 1] || target);
+        if (label.length > 40) label = label.slice(0, 37) + '…';
+      }
+      return { label: label, target: target, url: url, local: local };
+    }).filter(Boolean);
+  }
+  function decodeSafe(x) { try { return decodeURIComponent(x); } catch (e) { return x; } }
+
   function newClass(name) {
     return { id: uid(), name: name, slots: [], blocks: {}, items: [] };
   }
@@ -167,11 +195,11 @@
     f = f || {};
     const hl = {};
     if (f.hl) FIELDS.forEach(function (k) { if (f.hl[k] && HL[f.hl[k]]) hl[k] = f.hl[k]; });
-    return { id: uid(), seq: f.seq || '', thema: f.thema || '', todo: f.todo || '', material: f.material || '', notes: f.notes || '', hl: hl, color: f.color || '', pin: f.pin || null };
+    return { id: uid(), seq: f.seq || '', thema: f.thema || '', todo: f.todo || '', material: f.material || '', notes: f.notes || '', links: f.links || '', hl: hl, color: f.color || '', pin: f.pin || null };
   }
 
   function itemEmpty(it) {
-    return !it || (!it.seq && !it.thema && !it.todo && !it.material && !it.notes && !it.color && !it.pin && !(it.hl && Object.keys(it.hl).length));
+    return !it || (!it.seq && !it.thema && !it.todo && !it.material && !it.notes && !it.links && !it.color && !it.pin && !(it.hl && Object.keys(it.hl).length));
   }
 
   // Slots aus einer Liste {date|null, label} bauen; Schlüssel = Datum#n (n = wievielte Stunde der Klasse an dem Tag)
@@ -365,7 +393,7 @@
     uid, COLORS, RED, HL, FIELDS, FIELD_LABELS, STATUS_TO_COLOR, SICK_KINDS, AUTO, emptyState, newClass, newItem, itemEmpty, buildSlots,
     sickReason, sickHits, layout, findRow, placeItemAt, ensureItem, setColor, insertEmptyBefore, deleteItem,
     blockSlot, unblockSlot, movePin, trimItems, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,
-    defaultCalendar, freeOn, generateSlotList, applyTimetable, suggestClass, currentMapping, coursesOf, normName, addDaysIso, std: function (slot) { return slot.p || slot.n; },
+    defaultCalendar, freeOn, generateSlotList, applyTimetable, suggestClass, currentMapping, coursesOf, parseLinks, normName, addDaysIso, std: function (slot) { return slot.p || slot.n; },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;

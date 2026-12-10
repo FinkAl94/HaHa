@@ -5,7 +5,7 @@
 
   const RESERVED = ['Hinweise', 'Krankheit', 'Kinder', 'Dateneingabe', 'Schultage', 'Stundenplan', 'Schuljahr'];
   const WDN = ['Mo', 'Di', 'Mi', 'Do', 'Fr'];
-  const HEAD = ['Nr.', 'Datum', 'Tag', 'Std.', 'Sequenz', 'Thema', 'To-Do', 'Material', 'Notizen', 'Status', 'Ausfallgrund'];
+  const HEAD = ['Nr.', 'Datum', 'Tag', 'Std.', 'Sequenz', 'Thema', 'To-Do', 'Material', 'Notizen', 'Status', 'Ausfallgrund', 'Ordner/Links'];
   const FCOL = { seq: 5, thema: 6, todo: 7, material: 8, notes: 9 }; // Spalten der Textfelder im Export
   const STATUS_LIST = ['fertig', 'in Arbeit', 'markiert', 'Prüfung', 'entfällt', 'ohne Termin'];
 
@@ -291,7 +291,7 @@
     const h = findHeader(ws, ['Datum', 'Thema', 'Status']);
     if (!h) return null;
     const M = h.map; const col = function (n) { return M[norm(n)] || 0; };
-    const C = { std: col('Std'), date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund') };
+    const C = { std: col('Std'), date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund'), links: col('Ordner/Links') || col('Links') || col('Ordner') };
     // Statusfarbe nur aus den Randspalten (Nr., Datum, Tag, Std.); Textfelder tragen Hervorhebungen
     const statusCols = [col('Nr'), C.date, col('Tag'), col('Std')].filter(Boolean);
     const slotList = [], info = [], over = [];
@@ -300,9 +300,9 @@
       const get = function (c) { return c ? txt(row.getCell(c).value) : ''; };
       const date = C.date ? cellDate(row.getCell(C.date).value) : null;
       const status = get(C.status).toLowerCase();
-      const content = { seq: get(C.seq), thema: get(C.thema), todo: get(C.todo), material: get(C.material), notes: get(C.notes), color: '', hl: {} };
+      const content = { seq: get(C.seq), thema: get(C.thema), todo: get(C.todo), material: get(C.material), notes: get(C.notes), links: get(C.links), color: '', hl: {} };
       Core.FIELDS.forEach(function (k) { if (C[k] && content[k]) { const h = cellHl(row.getCell(C[k]), theme); if (h) content.hl[k] = h; } });
-      const hasContent = !!(content.seq || content.thema || content.todo || content.material || content.notes);
+      const hasContent = !!(content.seq || content.thema || content.todo || content.material || content.notes || content.links);
       if (!date) {
         if (status === 'ohne termin') { content.color = Core.STATUS_TO_COLOR[status] || ''; over.push(content); continue; }
         const label = [content.thema, content.seq, content.notes, get(C.reason)].filter(Boolean).join(' · ');
@@ -500,6 +500,7 @@
       ['Wichtig: Eine Zeile mit Status „entfällt“ hat keinen eigenen Inhalt. Wenn du am PC eine Stunde auf „entfällt“ setzt, rutscht ihr Inhalt beim Einlesen automatisch nach hinten.'],
       ['Zeilen ohne Datum (z. B. Ferien) sind Trennzeilen.'],
       ['Die Statusfarbe steht in den Spalten Nr. bis Std. und bei Status. Die Textfelder (Sequenz, Thema, To-Do, Material, Notizen) kannst du zusätzlich einzeln einfärben, um etwas hervorzuheben: Rot, Grün, Gelb, Blau oder Violett (Zellfarbe).'],
+      ['„Ordner/Links“: je Zeile ein Ordner oder eine Datei auf dem PC (z. B. C:\\Users\\…\\OneDrive\\Mathematik\\7\\Kapitel 3) oder eine Webadresse (z. B. OneDrive-Freigabe). Optional mit Bezeichnung: „AB Terme | C:\\…“. Mehrere Einträge mit Alt+Enter trennen.'],
       ['„Std.“ ist die Unterrichtsstunde laut Stundenplan (z. B. 3 = 3. Stunde). „Nr.“ und „Tag“ werden beim Einlesen neu berechnet.'],
       ['Blatt „Stundenplan“: Raster Mo–Fr × Stunde mit „Klasse Fach“. Blatt „Schuljahr“: Beginn, Ende und freie Tage (Ferien, Feiertage, Wandertage). Beide werden beim Einlesen übernommen; neue Termine erzeugt aber nur die App (Menü → Stundenplan).'],
     ];
@@ -519,7 +520,7 @@
       ws.columns = [
         { header: HEAD[0], width: 5 }, { header: HEAD[1], width: 11 }, { header: HEAD[2], width: 5 }, { header: HEAD[3], width: 5 },
         { header: HEAD[4], width: 24 }, { header: HEAD[5], width: 36 }, { header: HEAD[6], width: 28 }, { header: HEAD[7], width: 28 }, { header: HEAD[8], width: 36 },
-        { header: HEAD[9], width: 12 }, { header: HEAD[10], width: 26 },
+        { header: HEAD[9], width: 12 }, { header: HEAD[10], width: 26 }, { header: HEAD[11], width: 40 },
       ];
       headStyle(ws.getRow(1));
       const L = Core.layout(state, cls);
@@ -536,25 +537,27 @@
           const reason = r.blocked.reason + (auto ? ' ' + Core.AUTO : '');
           if (r.conflict) {
             const it = r.conflict;
-            vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason];
+            vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason, it.links || ''];
             hlItem = it;
           } else vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), '', '', '', '', '', 'entfällt', reason];
         } else {
           const it = r.item || {};
-          vals = [r.nr, xDate(s.date), Core.wd(s.date), Core.std(s), it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', ''];
+          vals = [r.nr, xDate(s.date), Core.wd(s.date), Core.std(s), it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', '', it.links || ''];
           hlItem = r.item;
         }
         hlCells(ws.addRow(vals), hlItem);
       });
       L.overflow.forEach(function (it) {
         if (Core.itemEmpty(it)) return;
-        hlCells(ws.addRow(['', null, '', '', it.seq, it.thema, it.todo, it.material || '', it.notes, 'ohne Termin', '']), it);
+        hlCells(ws.addRow(['', null, '', '', it.seq, it.thema, it.todo, it.material || '', it.notes, 'ohne Termin', '', it.links || '']), it);
       });
       const last = Math.max(ws.rowCount, 2) + 60;
       for (let r = 2; r <= ws.rowCount; r++) {
         const row = ws.getRow(r);
         row.getCell(2).numFmt = 'dd.mm.yyyy';
-        for (let c = 1; c <= 11; c++) {
+        const lc = row.getCell(12), lt = txt(lc.value);
+        if (lt && lt.indexOf('\n') < 0) { const lk = Core.parseLinks(lt)[0]; if (lk && lk.url) { lc.value = { text: lt, hyperlink: lk.url }; lc.font = { color: { argb: 'FF1565C0' }, underline: true }; } }
+        for (let c = 1; c <= 12; c++) {
           const cell = row.getCell(c);
           cell.border = border;
           cell.alignment = { vertical: 'top', wrapText: c >= 5 };
@@ -570,7 +573,7 @@
         }),
       });
       ws.dataValidations.add('J2:J' + last, { type: 'list', allowBlank: true, showErrorMessage: false, formulae: ['"' + STATUS_LIST.join(',') + '"'] });
-      ws.autoFilter = { from: 'A1', to: 'K1' };
+      ws.autoFilter = { from: 'A1', to: 'L1' };
     });
 
     // Krankheit

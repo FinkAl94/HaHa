@@ -13,6 +13,10 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
@@ -22,7 +26,7 @@ import java.util.Map;
  *  Die App-Dateien (assets/) werden unter https://app.local/ ausgeliefert, damit die Texterkennung
  *  (Web Worker + WebAssembly) wie auf einer normalen Website läuft. Es gibt keinen Netzzugriff. */
 public class MainActivity extends Activity {
-    private static final int REQ_OPEN = 1, REQ_SAVE = 2;
+    private static final int REQ_OPEN = 1, REQ_SAVE = 2, REQ_STORE = 3;
     private static final String HOST = "app.local";
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -75,7 +79,60 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 
+    // ---------- Speicherdatei (dauerhaft freigegebene Datei, z. B. in OneDrive) ----------
+    private SharedPreferences prefs() { return getSharedPreferences("speicherdatei", MODE_PRIVATE); }
+    private Uri storeUri() { String u = prefs().getString("uri", null); return u == null ? null : Uri.parse(u); }
+
     class Bridge {
+        @JavascriptInterface
+        public void storagePick(final boolean create, final String name) {
+            runOnUiThread(new Runnable() { public void run() {
+                Intent i = new Intent(create ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType(create ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "*/*");
+                if (create) i.putExtra(Intent.EXTRA_TITLE, name);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try { startActivityForResult(i, REQ_STORE); } catch (Exception e) { web.evaluateJavascript("window.uplanerStoragePicked && window.uplanerStoragePicked(false, '')", null); }
+            }});
+        }
+        @JavascriptInterface
+        public String storageName() { return prefs().getString("name", ""); }
+        @JavascriptInterface
+        public String storageRead() {
+            Uri u = storeUri(); if (u == null) return "";
+            try (InputStream in = getContentResolver().openInputStream(u)) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[65536]; int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                return Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+            } catch (Exception e) { return ""; }
+        }
+        @JavascriptInterface
+        public boolean storageWrite(String base64) {
+            Uri u = storeUri(); if (u == null) return false;
+            byte[] b = Base64.decode(base64, Base64.DEFAULT);
+            for (String mode : new String[]{"wt", "w"}) {
+                try (OutputStream os = getContentResolver().openOutputStream(u, mode)) { os.write(b); return true; } catch (Exception e) { /* nächster Modus */ }
+            }
+            return false;
+        }
+        @JavascriptInterface
+        public void storageForget() {
+            Uri u = storeUri();
+            if (u != null) try { getContentResolver().releasePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception e) { /* egal */ }
+            prefs().edit().clear().apply();
+        }
+
+        @JavascriptInterface
+        public void openUrl(final String url) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    Uri u = Uri.parse(url);
+                    String sc = u.getScheme();
+                    if ("http".equals(sc) || "https".equals(sc)) startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception e) { /* kein Programm zum Öffnen */ }
+            }});
+        }
+
         @JavascriptInterface
         public void saveFile(final String base64, final String name, final String mime) {
             runOnUiThread(new Runnable() { public void run() {
@@ -107,6 +164,21 @@ public class MainActivity extends Activity {
             }
             pendingBytes = null;
             web.evaluateJavascript("window.uplanerSaved && window.uplanerSaved(" + ok + ", " + quote(pendingName) + ")", null);
+        } else if (req == REQ_STORE) {
+            boolean ok = false; String name = "";
+            if (res == RESULT_OK && data != null && data.getData() != null) {
+                Uri u = data.getData();
+                try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception e) {
+                    try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception e2) { /* nur für diese Sitzung */ }
+                }
+                try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst()) name = c.getString(0);
+                } catch (Exception e) { /* Name unbekannt */ }
+                if (name == null || name.isEmpty()) name = "Speicherdatei.xlsx";
+                prefs().edit().putString("uri", u.toString()).putString("name", name).apply();
+                ok = true;
+            }
+            web.evaluateJavascript("window.uplanerStoragePicked && window.uplanerStoragePicked(" + ok + ", " + quote(name) + ")", null);
         } else super.onActivityResult(req, res, data);
     }
 

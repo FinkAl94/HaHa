@@ -163,6 +163,16 @@ table.ctab tr.cweek td{background:var(--bg);font-size:12.5px;font-weight:600;col
 table.ctab tr.cweek.warnhead td{color:var(--red)}
 table.ctab tr.csep td{background:#eceff1;color:var(--muted);font-weight:600;text-align:center;font-size:13px}
 table.ctab tr.canchor td{padding:0;border:0;height:0}
+.links{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+a.flink,span.flink{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;padding:2px 8px;border-radius:8px;background:#e3f0fb;color:#0d47a1;text-decoration:none;border:1px solid #bbdefb}
+a.flink:hover{background:#d0e6fa;text-decoration:underline}
+span.flink.bad{background:#fdecec;color:#b71c1c;border-color:#f5c2c2}
+table.ctab .cl{width:170px}
+table.ctab td.cl{white-space:normal}
+#linkPrev{margin:6px 0 0}
+.syncst{margin-left:auto;background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:14px;padding:4px 10px;font-size:14px;cursor:pointer}
+.syncst.s-ask{background:#fb8c00;font-weight:600}
+.syncst.s-err{background:#e53935}
 .ttwrap{overflow-x:auto;margin:8px -4px}
 table.tt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12.5px}
 table.tt th{font-weight:600;color:var(--muted);padding:4px 2px;font-size:12px}
@@ -192,7 +202,7 @@ h3{font-size:16px;margin:18px 0 4px}
 </head>
 <body>
 <header>
-  <div class="bar"><h1>Unterrichtsplaner</h1><button id="menuBtn" aria-label="Menü">⋮</button></div>
+  <div class="bar"><h1>Unterrichtsplaner</h1><button id="syncSt" class="syncst" hidden></button><button id="menuBtn" aria-label="Menü">⋮</button></div>
   <nav id="tabs"></nav>
 </header>
 <main id="main"></main>

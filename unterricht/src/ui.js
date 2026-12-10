@@ -33,11 +33,13 @@
     save();
     render();
     if (msg) toast(msg, true);
+    if (window.UplanerSync) window.UplanerSync.changed();
   }
   function undo() {
     const p = undoStack.pop();
     if (!p) return;
     S = JSON.parse(p); save(); closeSheet(true); render(); toast('Rückgängig gemacht');
+    if (window.UplanerSync) window.UplanerSync.changed();
   }
   const cls = (id) => S.classes.find((c) => c.id === id);
 
@@ -161,8 +163,28 @@
     if (it.todo) h += '<div class="todo">☐ ' + mk(it, 'todo') + '</div>';
     if (it.material) h += '<div class="material"><span class="flab">Material:</span> ' + mk(it, 'material') + '</div>';
     if (it.notes) h += '<div class="notes">' + mk(it, 'notes') + '</div>';
+    if (it.links) h += '<div class="links">' + linksHtml(it) + '</div>';
     return h;
   }
+  // Ordner/Links als anklickbare Chips
+  function linksHtml(it) {
+    return C.parseLinks(it.links).map((l) => l.url
+      ? '<a class="flink' + (l.local ? ' local' : '') + '" href="' + esc(l.url) + '" target="_blank" rel="noopener" data-local="' + (l.local ? 1 : 0) + '" title="' + esc(l.target) + '">' + (l.local ? '📁 ' : '🔗 ') + esc(l.label) + '</a>'
+      : '<span class="flink bad" title="Kein gültiger Pfad und keine Webadresse">' + esc(l.label) + '</span>').join('');
+  }
+  // Klicks auf Links: nicht die Stunde öffnen; lokale Ordner gehen nur in der PC-Datei
+  document.addEventListener('click', (ev) => {
+    const a = ev.target.closest && ev.target.closest('a.flink');
+    if (!a) return;
+    ev.stopPropagation();
+    if (window.AndroidBridge) {
+      ev.preventDefault();
+      if (a.dataset.local === '1') toast('Ordner auf dem PC lassen sich nur in der PC-Version öffnen.');
+      else if (window.AndroidBridge.openUrl) window.AndroidBridge.openUrl(a.href);
+      return;
+    }
+    if (a.dataset.local === '1' && location.protocol !== 'file:') { ev.preventDefault(); toast('Ordner auf dem PC lassen sich nur in der PC-Datei (per Doppelklick geöffnet) öffnen.'); }
+  }, true);
   function hlPicker(k, cur) {
     return '<span class="hlpick" data-f="' + k + '">' + [''].concat(Object.keys(C.HL)).map((c) =>
       '<button type="button" class="hld' + (c ? ' hl-' + c : ' hl-none') + ((cur || '') === c ? ' sel' : '') + '" data-h="' + c + '" title="' + (c ? C.HL[c].label : 'keine Hervorhebung') + '" aria-label="' + (c ? C.HL[c].label : 'keine Hervorhebung') + '"></button>').join('') + '</span>';
@@ -189,8 +211,8 @@
     main.classList.toggle('wide', grid);
     h = h.replace('</div>', '<span class="grow"></span><div class="seg small-seg" id="cLayout"><button data-l="list"' + (grid ? '' : ' class="sel"') + '>Liste</button><button data-l="grid"' + (grid ? ' class="sel"' : '') + '>Tabelle</button></div></div>');
     if (grid) {
-      const N = 8;
-      h += '<div class="ctwrap"><table class="ctab"><thead><tr><th class="st"></th><th class="cd">Datum</th><th class="cs">Std.</th><th>Sequenz</th><th>Thema</th><th>To-Do</th><th>Material</th><th>Notizen</th></tr></thead><tbody>';
+      const N = 9;
+      h += '<div class="ctwrap"><table class="ctab"><thead><tr><th class="st"></th><th class="cd">Datum</th><th class="cs">Std.</th><th>Sequenz</th><th>Thema</th><th>To-Do</th><th>Material</th><th>Notizen</th><th class="cl">Ordner / Links</th></tr></thead><tbody>';
       L.rows.forEach((r) => {
         if (r.type === 'sep') { if (!skipSep) h += '<tr class="csep"><td colspan="' + N + '">' + esc(r.label) + '</td></tr>'; return; }
         if (!V.showPast && r.slot.date < from) return;
@@ -203,20 +225,20 @@
         const cls = statusClass(r) + (s1.date === today() ? ' today' : '') + (s1.date < today() ? ' past' : '');
         h += '<tr class="crow ' + cls + '" data-cls="' + c.id + '" data-key="' + esc(s1.key) + '"><td class="st"></td><td class="cd">' + esc(dlabel(s1.date)) + (r.nr ? '<small>#' + r.nr + '</small>' : '') + '</td><td class="cs">' + C.std(s1) + '.</td>';
         if (r.blocked) {
-          h += '<td></td><td class="ct" colspan="4"><b>entfällt' + (r.blocked.reason ? ' – ' + esc(r.blocked.reason) : '') + '</b>' + (r.conflict ? '<div class="warn">⚠ Prüfung „' + esc(r.conflict.thema || 'ohne Titel') + '“ liegt auf diesem Termin – bitte verlegen</div>' : '') + '</td>';
+          h += '<td></td><td class="ct" colspan="5"><b>entfällt' + (r.blocked.reason ? ' – ' + esc(r.blocked.reason) : '') + '</b>' + (r.conflict ? '<div class="warn">⚠ Prüfung „' + esc(r.conflict.thema || 'ohne Titel') + '“ liegt auf diesem Termin – bitte verlegen</div>' : '') + '</td>';
         } else if (it && !C.itemEmpty(it)) {
           const newSeq = it.seq && it.seq !== lastSeq; if (it.seq) lastSeq = it.seq;
           h += '<td class="cq">' + (newSeq ? mk(it, 'seq') : (it.seq ? '<span class="muted">〃</span>' : '')) + '</td>' +
             '<td class="ct">' + (it.thema ? mk(it, 'thema') : '<span class="muted">' + (s1.n > 1 ? '↳ Fortsetzung' : '') + '</span>') + (it.pin ? ' <span class="pin">fest</span>' : '') + '</td>' +
-            '<td>' + mk(it, 'todo') + '</td><td>' + mk(it, 'material') + '</td><td class="cn">' + mk(it, 'notes') + '</td>';
-        } else h += '<td></td><td class="ct muted">' + (s1.n > 1 && it ? '↳ Fortsetzung' : '–') + '</td><td></td><td></td><td></td>';
+            '<td>' + mk(it, 'todo') + '</td><td>' + mk(it, 'material') + '</td><td class="cn">' + mk(it, 'notes') + '</td><td class="cl"><div class="links">' + linksHtml(it) + '</div></td>';
+        } else h += '<td></td><td class="ct muted">' + (s1.n > 1 && it ? '↳ Fortsetzung' : '–') + '</td><td></td><td></td><td></td><td></td>';
         h += '</tr>';
       });
       const over = L.overflow.filter((i) => !C.itemEmpty(i));
       if (over.length || L.lostPins.length) {
         h += '<tr class="cweek warnhead"><td colspan="' + N + '">Ohne Termin – über das Schuljahresende gerutscht</td></tr>';
         over.concat(L.lostPins).forEach((it) => {
-          h += '<tr class="crow c-' + (it.color || 'none') + '" data-over="' + it.id + '"><td class="st"></td><td class="cd">ohne Termin</td><td></td><td>' + mk(it, 'seq') + '</td><td class="ct">' + mk(it, 'thema') + '</td><td>' + mk(it, 'todo') + '</td><td>' + mk(it, 'material') + '</td><td class="cn">' + mk(it, 'notes') + '</td></tr>';
+          h += '<tr class="crow c-' + (it.color || 'none') + '" data-over="' + it.id + '"><td class="st"></td><td class="cd">ohne Termin</td><td></td><td>' + mk(it, 'seq') + '</td><td class="ct">' + mk(it, 'thema') + '</td><td>' + mk(it, 'todo') + '</td><td>' + mk(it, 'material') + '</td><td class="cn">' + mk(it, 'notes') + '</td><td class="cl"><div class="links">' + linksHtml(it) + '</div></td></tr>';
         });
       }
       h += '</tbody></table></div>';
@@ -397,6 +419,9 @@
     h += fieldBlock(it, 'todo', '<textarea id="f-todo" rows="2">' + esc(it.todo) + '</textarea>');
     h += fieldBlock(it, 'material', '<textarea id="f-material" rows="2">' + esc(it.material || '') + '</textarea>');
     h += fieldBlock(it, 'notes', '<textarea id="f-notes" rows="3">' + esc(it.notes) + '</textarea>');
+    h += '<div class="flabel"><label>Ordner / Links</label></div><textarea id="f-links" rows="2" placeholder="z. B. C:\\Users\\…\\OneDrive\\Mathe\\7\\Kap 3\\Stunde 4">' + esc(it.links || '') + '</textarea>' +
+      '<div id="linkPrev" class="links">' + (it.links ? linksHtml(it) : '') + '</div>' +
+      '<p class="small muted">Je Zeile ein Ordner oder eine Datei (im Explorer: Rechtsklick → „Als Pfad kopieren“, dann hier einfügen) oder eine Webadresse, z. B. ein OneDrive-Link. Optional mit Bezeichnung: „AB Terme | C:\\…“.</p>';
     h += '<p class="small muted">Die Punkte neben einem Feld markieren dieses Feld farbig (Rot, Grün, Gelb, Blau, Violett), unabhängig vom Status der Stunde.</p>';
     h += '<div class="btnrow"><button class="btn primary" id="bSave">Speichern</button></div>';
     h += '<details class="more"><summary>Stunden verschieben</summary><div class="btnrow col">' +
@@ -411,6 +436,7 @@
         $('#redBox', b).classList.toggle('hidden', color !== 'red');
       });
       bindPinSelect(b, c, it.pin ? it : null);
+      $('#f-links', b).oninput = (e) => { $('#linkPrev', b).innerHTML = linksHtml({ links: e.target.value }); };
       const tint = (k) => { const el = $('#f-' + k, b); el.style.background = hl[k] ? C.HL[hl[k]].bg : ''; };
       C.FIELDS.forEach(tint);
       b.querySelectorAll('.hlpick').forEach((pk) => pk.querySelectorAll('.hld').forEach((d) => d.onclick = () => {
@@ -422,11 +448,12 @@
       $('#bSave', b).onclick = () => {
         const f = { hl: {} };
         C.FIELDS.forEach((k) => { f[k] = $('#f-' + k, b).value.trim(); if (hl[k] && f[k]) f.hl[k] = hl[k]; });
+        f.links = $('#f-links', b).value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join('\n');
         const reason = $('#fReason').value.trim();
         closeSheet();
         mutate(color === 'red' ? 'Stunde entfällt – Inhalte verschoben' : 'Gespeichert', () => {
           let item = r.item && c.items.indexOf(r.item) >= 0 ? r.item : null;
-          const needItem = f.seq || f.thema || f.todo || f.material || f.notes || (color && color !== 'red');
+          const needItem = f.seq || f.thema || f.todo || f.material || f.notes || f.links || (color && color !== 'red');
           if (!item && needItem) item = C.ensureItem(S, c, key);
           if (item) Object.assign(item, f);
           if (color === 'red') { C.blockSlot(c, key, reason || 'entfällt'); return; }
@@ -541,6 +568,7 @@
       '<button class="btn primary" id="mExport">Excel exportieren (Backup)</button>' +
       '<div class="small muted">' + (last ? 'Letzter Export: ' + last.toLocaleDateString('de-DE') + ' ' + last.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : 'Noch kein Export.') + '</div>' +
       '<button class="btn" id="mImport">Excel einlesen (Stoffverteilungsplan oder Backup)</button>' +
+      '<button class="btn" id="mStore">Speicherdatei (automatisch laden und speichern)' + (SY() && SY().info().on ? ' ✓' : '') + '</button>' +
       '<button class="btn" id="mTT">Stundenplan (Bild einlesen, Klassen anlegen)</button>' +
       '<button class="btn" id="mCal">Schuljahr und freie Tage</button>' +
       '<button class="btn" id="mClasses">Klassen verwalten</button>' +
@@ -553,6 +581,7 @@
       $('#mImport', b).onclick = () => { closeSheet(); pickFile(); };
       $('#mClasses', b).onclick = () => openClasses();
       $('#mTT', b).onclick = () => openTimetable();
+      $('#mStore', b).onclick = () => openStorage();
       $('#mCal', b).onclick = () => openCalendar();
       $('#mHelp', b).onclick = () => openHelp();
       $('#mReset', b).onclick = () => {
@@ -768,6 +797,80 @@
     draw();
   }
 
+  // ---------- Speicherdatei ----------
+  const SY = () => window.UplanerSync;
+  async function wbBytes() {
+    const wb = IO.buildWorkbook(window.ExcelJS, S);
+    return new Uint8Array(await wb.xlsx.writeBuffer());
+  }
+  async function applyFileBytes(bytes) {
+    const wb = new window.ExcelJS.Workbook();
+    await wb.xlsx.load(bytes);
+    if (IO.detect(wb) !== 'app') throw new Error('Die Speicherdatei ist kein Backup dieser App. Den Stoffverteilungsplan bitte zuerst über „Excel einlesen“ laden und dann eine neue Speicherdatei anlegen.');
+    const ns = IO.importWorkbook(wb).state;
+    undoStack.push(JSON.stringify(S));
+    ns.lastExport = S.lastExport || null;
+    const cur = cls(V.tab);
+    S = ns; save();
+    if (cur) { const m = S.classes.find((c) => c.name === cur.name); V.tab = m ? m.id : 'week'; }
+    if (!sheetOpen) render(); else renderTabs();
+  }
+  function syncStatus(st, txt) {
+    const el = $('#syncSt'); if (!el) return;
+    const map = { ok: ['☁', 'Speicherdatei: ' + txt], busy: ['⟳', txt], err: ['⚠', txt], ask: ['☁ laden', 'Speicherdatei „' + txt + '“ laden – zum Freigeben antippen'], off: ['', ''], na: ['', ''] };
+    const m = map[st] || ['', ''];
+    el.textContent = m[0]; el.title = m[1]; el.className = 'syncst s-' + st;
+    el.hidden = !m[0];
+    if (st === 'err') toast(txt);
+  }
+  function askConflict(name) {
+    return new Promise((res) => {
+      let done = false;
+      const fin = (v) => { if (done) return; done = true; closeSheet(); res(v); };
+      const h = '<div class="sheethead"><div><b>Zwei unterschiedliche Stände</b></div><button class="x" data-close>×</button></div>' +
+        '<p>Die Speicherdatei „' + esc(name) + '“ wurde auf einem anderen Gerät (oder in Excel) geändert. Auf diesem Gerät gibt es aber auch Änderungen, die noch nicht gespeichert sind.</p>' +
+        '<p class="small muted">Welcher Stand soll gelten? Der andere geht verloren. Tipp: Vorher „Excel exportieren“, dann bleibt der Stand dieses Geräts als Kopie erhalten.</p>' +
+        '<div class="btnrow col"><button class="btn primary" id="cfFile">Stand aus der Datei laden</button><button class="btn" id="cfLocal">Stand dieses Geräts in die Datei speichern</button><button class="btn ghost" id="cfExp">Erst Excel exportieren</button></div>';
+      openSheet(h, (b) => {
+        b.querySelector('[data-close]').onclick = () => fin(null);
+        $('#cfFile', b).onclick = () => fin('file');
+        $('#cfLocal', b).onclick = () => fin('local');
+        $('#cfExp', b).onclick = () => { exportExcel(); };
+      });
+    });
+  }
+  function openStorage() {
+    const I = SY().info();
+    const kind = I.kind === 'android' ? 'Android' : 'PC';
+    let h = '<div class="sheethead"><div><b>Speicherdatei</b></div><button class="x" data-close>×</button></div>';
+    h += '<p class="small">Eine Excel-Datei, die beim Öffnen automatisch geladen und nach jeder Änderung automatisch gespeichert wird. Lege sie in deinen <b>OneDrive-Ordner</b>, dann gleicht OneDrive sie zwischen PC und Handy ab – wie eine Cloud. Am Handy wählst du sie in der Dateiauswahl unter „OneDrive“.</p>';
+    if (!I.available) h += '<div class="ttwarn">Dieser Browser kann keine Datei dauerhaft verbinden. Bitte die PC-Datei in <b>Microsoft Edge</b> oder <b>Google Chrome</b> öffnen.</div>';
+    else if (I.on) {
+      h += '<div class="card pad"><b>Verbunden:</b> ' + esc(I.name) + '<div class="small muted">' + (I.saved ? 'Zuletzt gespeichert: ' + new Date(I.saved).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '') + '</div></div>';
+      h += '<div class="btnrow col"><button class="btn primary" id="stNow">Jetzt abgleichen</button><button class="btn" id="stOther">Andere Datei wählen …</button><button class="btn ghost danger" id="stOff">Verbindung trennen</button></div>';
+    } else {
+      h += '<div class="btnrow col"><button class="btn primary" id="stNew">Neue Speicherdatei anlegen (mit dem aktuellen Stand)</button><button class="btn" id="stOpen">Vorhandene Speicherdatei wählen (Stand wird geladen)</button></div>';
+    }
+    h += '<h3>So funktioniert es</h3><ul class="small"><li>Beim Öffnen der App wird die Datei gelesen. Hat sie sich geändert (anderes Gerät oder Excel), wird ihr Stand übernommen.</li>' +
+      '<li>Jede Änderung wird nach etwa 2 Sekunden in die Datei geschrieben.</li>' +
+      '<li>Wurde auf beiden Seiten geändert, fragt die App, welcher Stand gelten soll.</li>' +
+      (kind === 'PC' ? '<li>Am PC fragt der Browser beim Öffnen meist einmal nach Erlaubnis: oben auf „☁ laden“ tippen und „Bei jedem Besuch zulassen“ wählen.</li><li>Ist die Datei gerade in Excel geöffnet, kann die App nicht speichern. Excel dann schließen.</li>' : '<li>Warte nach Änderungen am PC kurz, bis OneDrive die Datei abgeglichen hat. Beim Zurückkehren in die App wird neu abgeglichen.</li>') +
+      '<li>Die Datei ist ein normales Backup: Du kannst sie am PC in Excel bearbeiten (vorher die App schließen).</li></ul>';
+    openSheet(h, (b) => {
+      b.querySelector('[data-close]').onclick = () => closeSheet();
+      const run = async (fn) => { try { await fn(); } catch (e) { if (!/abort|abgebrochen/i.test(String(e && (e.name + e.message)))) toast('Fehler: ' + (e.message || e)); } openStorage(); };
+      const name = 'Unterrichtsplaner_Speicherdatei.xlsx';
+      const bn = $('#stNew', b); if (bn) bn.onclick = () => run(async () => { await SY().connect(true, name); toast('Speicherdatei angelegt'); });
+      const bo = $('#stOpen', b); if (bo) bo.onclick = () => run(async () => {
+        if (S.classes.length && !confirm('Der Stand aus der Datei ersetzt den Stand auf diesem Gerät. Fortfahren?')) return;
+        await SY().connect(false); toast('Speicherdatei verbunden');
+      });
+      const bw = $('#stNow', b); if (bw) bw.onclick = () => run(() => SY().syncNow({ userGesture: true }));
+      const bx = $('#stOther', b); if (bx) bx.onclick = () => run(async () => { await SY().disconnect(); });
+      const bf = $('#stOff', b); if (bf) bf.onclick = () => run(async () => { if (confirm('Verbindung trennen? Die Daten bleiben auf diesem Gerät und in der Datei.')) await SY().disconnect(); });
+    });
+  }
+
   // ---------- Import / Export ----------
   function pickFile() { const f = $('#file'); f.value = ''; f.click(); }
   async function onFile(ev) {
@@ -850,10 +953,15 @@
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.3';
+  const VERSION = '1.4';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;
+    if (SY()) {
+      SY().init({ getBytes: wbBytes, applyBytes: applyFileBytes, onStatus: syncStatus, askConflict: askConflict });
+      $('#syncSt').onclick = () => { const I = SY().info(); if (I.status === 'ask' || I.status === 'err') SY().syncNow({ userGesture: true }); else openStorage(); };
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') SY().syncNow(); });
+    }
     let lastGrid = useGrid();
     window.addEventListener('resize', () => { const g = useGrid(); if (g !== lastGrid) { lastGrid = g; if (V.tab !== 'sick' && !sheetOpen) render(); } });
     $('#file').onchange = onFile;
