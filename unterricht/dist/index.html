@@ -173,6 +173,8 @@ table.ctab td.cl{white-space:normal}
 .syncst{margin-left:auto;background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:14px;padding:4px 10px;font-size:14px;cursor:pointer}
 .syncst.s-ask{background:#fb8c00;font-weight:600}
 .syncst.s-err{background:#e53935}
+.strow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.08);word-break:break-all}
+.btn.small{padding:4px 10px;font-size:13px;min-height:0}
 .warnred{color:#b71c1c}
 .ttwrap{overflow-x:auto;margin:8px -4px}
 table.tt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12.5px}
@@ -1565,7 +1567,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.TTOCR = api;
 })(this);
 </script>
-<script>/* Speicherdatei: eine Excel-Datei (z. B. im OneDrive-Ordner) wird beim Öffnen geladen und nach jeder Änderung gespeichert.
+<script>/* Speicherdatei: eine oder (am PC) mehrere Excel-Dateien (z. B. im OneDrive-Ordner) wird beim Öffnen geladen und nach jeder Änderung gespeichert.
    PC/Browser: File System Access API (Edge, Chrome). Android-App: Dateiauswahl des Systems (AndroidBridge.storage*). */
 (function (root) {
   'use strict';
@@ -1593,101 +1595,169 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   // ---------- Speicherorte ----------
+  // Jeder Speicherort liefert eine Liste von Zielen: { id, name(), permitted(ask), read(), write(bytes) }.
+  // PC: beliebig viele Dateien (z. B. eine im OneDrive-Ordner und eine im pCloud-Laufwerk). Android: genau eine.
+  const XLSX = { description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } };
+  function pcTarget(f) {
+    return {
+      id: f.id,
+      name: () => f.h.name,
+      async permitted(ask) {
+        const o = { mode: 'readwrite' };
+        try {
+          if ((await f.h.queryPermission(o)) === 'granted') return true;
+          return ask ? (await f.h.requestPermission(o)) === 'granted' : false;
+        } catch (e) { return false; }
+      },
+      async read() { const x = await f.h.getFile(); return new Uint8Array(await x.arrayBuffer()); },
+      async write(bytes) { const w = await f.h.createWritable(); await w.write(bytes); await w.close(); },
+    };
+  }
   const PC = {
-    kind: 'pc',
+    kind: 'pc', multi: true,
     ok: () => typeof root.showOpenFilePicker === 'function',
-    handle: null,
-    async restore() { try { this.handle = await idb('readonly', (st) => st.get('file')) || null; } catch (e) { this.handle = null; } return !!this.handle; },
-    async keep(h) { this.handle = h; await idb('readwrite', (st) => st.put(h, 'file')); },
-    async forget() { this.handle = null; try { await idb('readwrite', (st) => st.delete('file')); } catch (e) { /* egal */ } },
-    name() { return this.handle ? this.handle.name : ''; },
-    async permitted(ask) {
-      if (!this.handle) return false;
-      const o = { mode: 'readwrite' };
-      if ((await this.handle.queryPermission(o)) === 'granted') return true;
-      return ask ? (await this.handle.requestPermission(o)) === 'granted' : false;
+    files: [],
+    async restore() {
+      try {
+        let list = await idb('readonly', (st) => st.get('files'));
+        if (!Array.isArray(list)) { // Version 1.4/1.5: nur eine Datei
+          const h = await idb('readonly', (st) => st.get('file'));
+          list = h ? [{ id: 'f1', h: h }] : [];
+          if (h) await idb('readwrite', (st) => { st.put(list, 'files'); st.delete('file'); });
+        }
+        this.files = list;
+      } catch (e) { this.files = []; }
+      return this.files.length > 0;
     },
-    async pickExisting() {
-      const [h] = await root.showOpenFilePicker({ types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }], multiple: false });
-      await this.keep(h); return h.name;
+    async store() { const l = this.files; await idb('readwrite', (st) => st.put(l, 'files')); },
+    targets() { return this.files.map(pcTarget); },
+    async add(h) {
+      for (const f of this.files) if (f.h.isSameEntry && await f.h.isSameEntry(h)) throw new Error('Diese Datei ist schon verbunden.');
+      const id = 'f' + Date.now().toString(36);
+      this.files.push({ id: id, h: h }); await this.store(); return id;
     },
-    async pickNew(suggested) {
-      const h = await root.showSaveFilePicker({ suggestedName: suggested, types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }] });
-      await this.keep(h); return h.name;
-    },
-    async read() { const f = await this.handle.getFile(); return new Uint8Array(await f.arrayBuffer()); },
-    async write(bytes) { const w = await this.handle.createWritable(); await w.write(bytes); await w.close(); },
+    async remove(id) { this.files = this.files.filter((f) => f.id !== id); await this.store(); },
+    async forget() { this.files = []; try { await idb('readwrite', (st) => { st.delete('files'); st.delete('file'); }); } catch (e) { /* egal */ } },
+    async pickExisting() { const [h] = await root.showOpenFilePicker({ types: [XLSX], multiple: false }); return this.add(h); },
+    async pickNew(suggested) { const h = await root.showSaveFilePicker({ suggestedName: suggested, types: [XLSX] }); return this.add(h); },
   };
   const AND = {
-    kind: 'android',
+    kind: 'android', multi: false,
     ok: () => !!(root.AndroidBridge && root.AndroidBridge.storagePick),
-    async restore() { return !!this.name(); },
+    async restore() { return !!root.AndroidBridge.storageName(); },
+    targets() {
+      const n = root.AndroidBridge.storageName() || '';
+      if (!n) return [];
+      return [{
+        id: 'and', name: () => root.AndroidBridge.storageName() || n,
+        async permitted() { return true; },
+        async read() { const s = root.AndroidBridge.storageRead(); if (s == null) throw new Error('Datei konnte nicht gelesen werden'); return unb64(s); }, // "" = leere Datei
+        async write(bytes) { if (!root.AndroidBridge.storageWrite(b64(bytes))) throw new Error('Datei konnte nicht gespeichert werden'); },
+      }];
+    },
+    async remove() { root.AndroidBridge.storageForget(); },
     async forget() { root.AndroidBridge.storageForget(); },
-    name() { return root.AndroidBridge.storageName() || ''; },
-    async permitted() { return !!this.name(); },
     pick(create, suggested) {
       return new Promise((res, rej) => {
-        root.uplanerStoragePicked = (ok, name) => { root.uplanerStoragePicked = null; ok ? res(name) : rej(new Error('abgebrochen')); };
+        root.uplanerStoragePicked = (ok, name) => { root.uplanerStoragePicked = null; ok ? res('and') : rej(new Error('abgebrochen')); };
         root.AndroidBridge.storagePick(!!create, suggested || '');
       });
     },
     pickExisting() { return this.pick(false); },
     pickNew(s) { return this.pick(true, s); },
-    async read() { const s = root.AndroidBridge.storageRead(); if (s == null || s === '') throw new Error('Datei konnte nicht gelesen werden'); return unb64(s); },
-    async write(bytes) { if (!root.AndroidBridge.storageWrite(b64(bytes))) throw new Error('Datei konnte nicht gespeichert werden'); },
   };
 
   // ---------- Synchronisierung ----------
   // App liefert: getBytes() -> Uint8Array (aktueller Stand als Excel), applyBytes(bytes) (Stand aus Datei übernehmen),
-  // onStatus(status, text), askConflict(name) -> Promise<'file'|'local'|null>
+  // onStatus(status, text), askConflict({ files: [[Dateinamen je Stand]], local: bool }) -> Promise<Index | 'local' | null>
+  // meta.cur = Prüfsumme des gültigen Stands, meta.hashes[id] = Prüfsumme, die zuletzt in Datei id stand (oder dort gelesen wurde).
   let app = null, dev = null, meta = null, timer = null, busy = false, again = false;
   function loadMeta() { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } }
   function saveMeta() { try { localStorage.setItem(SKEY, JSON.stringify(meta)); } catch (e) { /* egal */ } }
   function status(st, txt) { meta.status = st; if (app) app.onStatus(st, txt || ''); }
+  function errText(e) { return (e && (e.message || e.name)) || String(e); }
 
   async function init(a) {
     app = a; meta = loadMeta();
+    if (!meta.hashes) meta.hashes = {};
     dev = AND.ok() ? AND : PC.ok() ? PC : null;
     if (!dev || !meta.on) { status(dev ? 'off' : 'na'); return; }
     if (!(await dev.restore())) { meta.on = false; saveMeta(); status('off'); return; }
-    if (await dev.permitted(false)) await syncNow(); else status('ask', dev.name());
+    if (meta.hash !== undefined) { // Übernahme aus Version 1.4/1.5 (eine Datei)
+      const t = dev.targets()[0];
+      if (t) meta.hashes[t.id] = meta.hash;
+      meta.cur = meta.hash; delete meta.hash; saveMeta();
+    }
+    await syncNow();
   }
-  // Abgleich: Datei geändert? lokal geändert?
+
   async function syncNow(opts) {
     opts = opts || {};
     if (!meta || !meta.on || !dev) return;
     if (busy) { again = true; return; }
     busy = true;
-    try {
-      if (!(await dev.permitted(!!opts.userGesture))) { status('ask', dev.name()); return; }
-      status('busy', 'Abgleich …');
-      let bytes;
-      try { bytes = await dev.read(); } catch (e) { status('err', 'Speicherdatei nicht erreichbar: ' + (e.message || e)); return; }
-      const fileChanged = !!(bytes.length && hash(bytes) !== meta.hash);
-      if (fileChanged && meta.dirty) {
-        const pick = await app.askConflict(dev.name());
-        if (pick === 'file') { await app.applyBytes(bytes); meta.hash = hash(bytes); meta.dirty = false; saveMeta(); status('ok', 'geladen'); return; }
-        if (pick !== 'local') { status('err', 'Abgleich offen – Stand nicht gespeichert'); return; }
-        await writeLocal();
-        return;
-      }
-      if (fileChanged) { await app.applyBytes(bytes); meta.hash = hash(bytes); meta.dirty = false; saveMeta(); status('ok', 'aus Datei geladen'); return; }
-      if (meta.dirty || !bytes.length) { await writeLocal(); return; }
-      status('ok', 'aktuell');
-    } finally {
+    try { await doSync(!!opts.userGesture); } finally {
       busy = false;
       if (again) { again = false; setTimeout(() => syncNow(), 50); }
     }
   }
-  async function writeLocal() {
-    try {
-      const bytes = await app.getBytes();
-      await dev.write(bytes);
-      meta.hash = hash(bytes); meta.dirty = false; meta.saved = new Date().toISOString(); saveMeta();
-      status('ok', 'gespeichert');
-    } catch (e) {
-      status('err', 'Nicht gespeichert (' + (e.message || e) + '). Ist die Datei z. B. in Excel geöffnet? Neuer Versuch bei der nächsten Änderung.');
+  async function doSync(gesture) {
+    const ts = dev.targets();
+    if (!ts.length) { meta.on = false; saveMeta(); status('off'); return; }
+    const avail = [], missing = [];
+    for (const t of ts) ((await t.permitted(gesture)) ? avail : missing).push(t);
+    if (!avail.length) { status('ask', missing.map((t) => t.name()).join(', ')); return; }
+    status('busy', 'Abgleich …');
+    const reads = [], errs = [];
+    for (const t of avail) {
+      try { const b = await t.read(); reads.push({ t: t, b: b, h: hash(b) }); } catch (e) { errs.push(t.name() + ': nicht erreichbar (' + errText(e) + ')'); }
     }
+    if (reads.length) {
+      // geändert = Datei enthält etwas anderes als das, was diese App zuletzt dort gesehen oder hineingeschrieben hat
+      const changed = reads.filter((r) => r.b.length && r.h !== meta.hashes[r.t.id]);
+      const groups = [];
+      for (const r of changed) { const g = groups.find((x) => x.h === r.h); if (g) g.rs.push(r); else groups.push({ h: r.h, b: r.b, rs: [r] }); }
+      let src = null; // null: nichts übernehmen, 'local': Stand dieses Geräts, sonst eine Gruppe
+      if (!groups.length) src = meta.dirty ? 'local' : null;
+      else if (groups.length === 1 && !meta.dirty) src = groups[0];
+      else {
+        const pick = await app.askConflict({ files: groups.map((g) => g.rs.map((r) => r.t.name())), local: !!meta.dirty });
+        if (pick === 'local') src = 'local';
+        else if (typeof pick === 'number' && groups[pick]) src = groups[pick];
+        else { status('err', 'Abgleich offen – nichts gespeichert. Zum erneuten Abgleich oben antippen.'); return; }
+      }
+      if (src && src !== 'local') {
+        await app.applyBytes(src.b);
+        meta.cur = src.h; meta.dirty = false;
+        for (const r of src.rs) meta.hashes[r.t.id] = r.h;
+        saveMeta();
+        await copyTo(reads.filter((r) => r.h !== src.h), src.b, src.h, errs);
+      } else if (src === 'local') {
+        await writeLocal(reads, errs);
+      } else {
+        // nichts geändert: nur Dateien nachziehen, die leer sind oder einen älteren Stand haben (z. B. war das Laufwerk nicht da)
+        const fresh = reads.find((r) => r.b.length && r.h === meta.cur);
+        const stale = reads.filter((r) => !r.b.length || meta.hashes[r.t.id] !== meta.cur);
+        if (stale.length) { if (fresh) await copyTo(stale, fresh.b, fresh.h, errs); else await writeLocal(reads, errs); }
+      }
+    }
+    if (missing.length) { status('ask', missing.map((t) => t.name()).join(', ')); return; }
+    if (errs.length) { status('err', errs.join(' · ')); return; }
+    status('ok', ts.length > 1 ? 'alle ' + ts.length + ' Dateien aktuell' : 'aktuell');
+  }
+  async function copyTo(rs, bytes, h, errs) {
+    for (const r of rs) {
+      try { await r.t.write(bytes); meta.hashes[r.t.id] = h; }
+      catch (e) { errs.push(r.t.name() + ': nicht gespeichert (' + errText(e) + '). Ist die Datei z. B. in Excel geöffnet?'); }
+    }
+    meta.saved = new Date().toISOString(); saveMeta();
+  }
+  async function writeLocal(rs, errs) {
+    let bytes;
+    try { bytes = await app.getBytes(); } catch (e) { errs.push('Stand konnte nicht erzeugt werden (' + errText(e) + ')'); return; }
+    const h = hash(bytes);
+    meta.cur = h; meta.dirty = false; saveMeta();
+    await copyTo(rs, bytes, h, errs);
   }
   function changed() { // nach jeder Änderung in der App
     if (!meta) return;
@@ -1695,21 +1765,41 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (!meta.on) return;
     clearTimeout(timer); timer = setTimeout(() => syncNow(), 1500);
   }
-  // Verbinden: vorhandene Datei laden oder neue mit aktuellem Stand anlegen
+  // Verbinden: erste Datei → vorhandene laden oder neue mit aktuellem Stand anlegen.
+  // Weitere Datei (nur PC) → neue bekommt den aktuellen Stand; bei einer vorhandenen mit anderem Inhalt fragt die App, welcher Stand gilt.
   async function connect(createNew, suggested) {
     if (!dev) throw new Error('Dieser Browser kann keine Datei dauerhaft verbinden (bitte Edge oder Chrome verwenden).');
-    if (createNew) await dev.pickNew(suggested); else await dev.pickExisting();
+    const first = !meta.on || !dev.targets().length;
+    if (!first && !dev.multi) throw new Error('Hier ist nur eine Speicherdatei möglich.');
+    if (first && dev.kind === 'pc') await PC.forget();
+    const id = createNew ? await dev.pickNew(suggested) : await dev.pickExisting();
     meta.on = true;
-    if (createNew) { meta.dirty = true; meta.hash = null; saveMeta(); await writeLocal(); return 'created'; }
-    meta.hash = null; meta.dirty = false; saveMeta();
-    const bytes = await dev.read();
-    if (bytes.length) { await app.applyBytes(bytes); meta.hash = hash(bytes); saveMeta(); status('ok', 'aus Datei geladen'); return 'loaded'; }
-    await writeLocal(); return 'created';
+    if (first) { meta.hashes = {}; meta.cur = null; }
+    delete meta.hashes[id];
+    if (createNew) { meta.dirty = true; saveMeta(); await syncNow(); return 'created'; }
+    const t = dev.targets().find((x) => x.id === id);
+    const bytes = await t.read();
+    if (!bytes.length) { meta.dirty = true; saveMeta(); await syncNow(); return 'created'; }
+    if (first) { meta.dirty = false; saveMeta(); await syncNow(); return 'loaded'; }
+    if (hash(bytes) === meta.cur) { meta.hashes[id] = meta.cur; saveMeta(); await syncNow(); return 'same'; }
+    meta.dirty = true; saveMeta(); // → Rückfrage: Stand der neuen Datei oder bisheriger Stand
+    await syncNow({ userGesture: true });
+    return 'asked';
   }
-  async function disconnect() { if (dev) await dev.forget(); meta.on = false; meta.hash = null; saveMeta(); status('off'); }
-  function info() { return { available: !!dev, kind: dev ? dev.kind : null, on: !!(meta && meta.on), name: dev && meta && meta.on ? dev.name() : '', saved: meta && meta.saved, status: meta && meta.status }; }
+  async function remove(id) {
+    if (!dev) return;
+    await dev.remove(id); delete meta.hashes[id];
+    if (!dev.targets().length) { meta.on = false; meta.cur = null; }
+    saveMeta();
+    if (meta.on) await syncNow(); else status('off');
+  }
+  async function disconnect() { if (dev) await dev.forget(); meta.on = false; meta.cur = null; meta.hashes = {}; saveMeta(); status('off'); }
+  function info() {
+    const files = dev && meta && meta.on ? dev.targets().map((t) => ({ id: t.id, name: t.name() })) : [];
+    return { available: !!dev, kind: dev ? dev.kind : null, multi: !!(dev && dev.multi), on: !!(meta && meta.on), files: files, name: files.map((f) => f.name).join(', '), saved: meta && meta.saved, status: meta && meta.status };
+  }
 
-  root.UplanerSync = { init: init, syncNow: syncNow, changed: changed, connect: connect, disconnect: disconnect, info: info, _hash: hash, _pc: PC };
+  root.UplanerSync = { init: init, syncNow: syncNow, changed: changed, connect: connect, remove: remove, disconnect: disconnect, info: info, _hash: hash, _pc: PC };
 })(this);
 </script>
 <script>/* Unterrichtsplaner – Oberfläche */
@@ -2575,26 +2665,36 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (cur) { const m = S.classes.find((c) => c.name === cur.name); V.tab = m ? m.id : 'week'; }
     if (!sheetOpen) render(); else renderTabs();
   }
+  let lastSyncErr = '';
   function syncStatus(st, txt) {
     const el = $('#syncSt'); if (!el) return;
     const map = { ok: ['☁', 'Speicherdatei: ' + txt], busy: ['⟳', txt], err: ['⚠', txt], ask: ['☁ laden', 'Speicherdatei „' + txt + '“ laden – zum Freigeben antippen'], off: ['', ''], na: ['', ''] };
     const m = map[st] || ['', ''];
     el.textContent = m[0]; el.title = m[1]; el.className = 'syncst s-' + st;
     el.hidden = !m[0];
-    if (st === 'err') toast(txt);
+    if (st === 'err' && txt !== lastSyncErr) toast(txt);
+    if (st !== 'busy') lastSyncErr = st === 'err' ? txt : '';
   }
-  function askConflict(name) {
+  // opts.files: je unterschiedlichem Stand die Namen der Dateien, die ihn enthalten; opts.local: auch dieses Gerät hat Änderungen
+  function askConflict(opts) {
     return new Promise((res) => {
       let done = false;
       const fin = (v) => { if (done) return; done = true; closeSheet(); res(v); };
-      const h = '<div class="sheethead"><div><b>Zwei unterschiedliche Stände</b></div><button class="x" data-close>×</button></div>' +
-        '<p>Die Speicherdatei „' + esc(name) + '“ wurde auf einem anderen Gerät (oder in Excel) geändert. Auf diesem Gerät gibt es aber auch Änderungen, die noch nicht gespeichert sind.</p>' +
-        '<p class="small muted">Welcher Stand soll gelten? Der andere geht verloren. Tipp: Vorher „Excel exportieren“, dann bleibt der Stand dieses Geräts als Kopie erhalten.</p>' +
-        '<div class="btnrow col"><button class="btn primary" id="cfFile">Stand aus der Datei laden</button><button class="btn" id="cfLocal">Stand dieses Geräts in die Datei speichern</button><button class="btn ghost" id="cfExp">Erst Excel exportieren</button></div>';
+      const multi = opts.files.length > 1 || (SY().info().files || []).length > 1;
+      const nm = (names) => names.map((n) => '„' + esc(n) + '“').join(' und ');
+      let h = '<div class="sheethead"><div><b>Unterschiedliche Stände</b></div><button class="x" data-close>×</button></div>';
+      h += '<p>' + (opts.files.length > 1
+        ? 'Die Speicherdateien wurden auf verschiedenen Geräten unterschiedlich geändert.'
+        : 'Die Speicherdatei ' + nm(opts.files[0]) + ' wurde auf einem anderen Gerät (oder in Excel) geändert.') +
+        (opts.local ? ' Auf diesem Gerät gibt es ebenfalls einen anderen Stand.' : '') + '</p>';
+      h += '<p class="small muted">Welcher Stand soll gelten? ' + (multi ? 'Er wird in alle Speicherdateien geschrieben, ' : '') + 'die anderen gehen verloren. Tipp: Vorher „Excel exportieren“, dann bleibt der Stand dieses Geräts als Kopie erhalten.</p>';
+      h += '<div class="btnrow col">';
+      opts.files.forEach((names, i) => { h += '<button class="btn' + (i === 0 ? ' primary' : '') + '" data-pick="' + i + '">Stand aus ' + nm(names) + ' laden</button>'; });
+      if (opts.local) h += '<button class="btn" data-pick="local">Stand dieses Geräts behalten' + (multi ? ' und überall speichern' : ' und in die Datei speichern') + '</button>';
+      h += '<button class="btn ghost" id="cfExp">Erst Excel exportieren</button></div>';
       openSheet(h, (b) => {
         b.querySelector('[data-close]').onclick = () => fin(null);
-        $('#cfFile', b).onclick = () => fin('file');
-        $('#cfLocal', b).onclick = () => fin('local');
+        b.querySelectorAll('[data-pick]').forEach((x) => { x.onclick = () => { const v = x.dataset.pick; fin(v === 'local' ? 'local' : Number(v)); }; });
         $('#cfExp', b).onclick = () => { exportExcel(); };
       });
     });
@@ -2603,31 +2703,50 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const I = SY().info();
     const kind = I.kind === 'android' ? 'Android' : 'PC';
     let h = '<div class="sheethead"><div><b>Speicherdatei</b></div><button class="x" data-close>×</button></div>';
-    h += '<p class="small">Eine Excel-Datei, die beim Öffnen automatisch geladen und nach jeder Änderung automatisch gespeichert wird. Lege sie in deinen <b>OneDrive-Ordner</b>, dann gleicht OneDrive sie zwischen PC und Handy ab – wie eine Cloud. Am Handy wählst du sie in der Dateiauswahl unter „OneDrive“.</p>';
+    h += '<p class="small">Eine Excel-Datei, die beim Öffnen automatisch geladen und nach jeder Änderung automatisch gespeichert wird. Liegt sie in einem Cloud-Ordner (OneDrive, pCloud …), gleicht die Cloud sie zwischen den Geräten ab.' +
+      (I.multi ? ' Am PC kannst du <b>mehrere Speicherdateien</b> verbinden, z. B. eine in OneDrive und eine in pCloud: Der PC hält dann beide auf demselben Stand.' : '') + '</p>';
     if (!I.available) h += '<div class="ttwarn">Dieser Browser kann keine Datei dauerhaft verbinden. Bitte die PC-Datei in <b>Microsoft Edge</b> oder <b>Google Chrome</b> öffnen.</div>';
     else if (I.on) {
-      h += '<div class="card pad"><b>Verbunden:</b> ' + esc(I.name) + '<div class="small muted">' + (I.saved ? 'Zuletzt gespeichert: ' + new Date(I.saved).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '') + '</div></div>';
-      h += '<div class="btnrow col"><button class="btn primary" id="stNow">Jetzt abgleichen</button><button class="btn" id="stOther">Andere Datei wählen …</button><button class="btn ghost danger" id="stOff">Verbindung trennen</button></div>';
+      h += '<div class="card pad"><b>Verbunden:</b>';
+      I.files.forEach((f) => {
+        h += '<div class="strow"><span>📄 ' + esc(f.name) + '</span>' + (I.multi && I.files.length > 1 ? '<button class="btn ghost danger small" data-rm="' + esc(f.id) + '">entfernen</button>' : '') + '</div>';
+      });
+      h += '<div class="small muted">' + (I.saved ? 'Zuletzt gespeichert: ' + new Date(I.saved).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '') + '</div></div>';
+      h += '<div class="btnrow col"><button class="btn primary" id="stNow">Jetzt abgleichen</button>';
+      if (I.multi) h += '<button class="btn" id="stAddNew">Weitere Speicherdatei anlegen (z. B. in pCloud) …</button><button class="btn" id="stAddOpen">Weitere vorhandene Speicherdatei verbinden …</button>';
+      else h += '<button class="btn" id="stOther">Andere Datei wählen …</button>';
+      h += '<button class="btn ghost danger" id="stOff">' + (I.files.length > 1 ? 'Alle Verbindungen trennen' : 'Verbindung trennen') + '</button></div>';
     } else {
       h += '<div class="btnrow col"><button class="btn primary" id="stNew">Neue Speicherdatei anlegen (mit dem aktuellen Stand)</button><button class="btn" id="stOpen">Vorhandene Speicherdatei wählen (Stand wird geladen)</button></div>';
     }
     h += '<h3>So funktioniert es</h3><ul class="small"><li>Beim Öffnen der App wird die Datei gelesen. Hat sie sich geändert (anderes Gerät oder Excel), wird ihr Stand übernommen.</li>' +
       '<li>Jede Änderung wird nach etwa 2 Sekunden in die Datei geschrieben.</li>' +
       '<li>Wurde auf beiden Seiten geändert, fragt die App, welcher Stand gelten soll.</li>' +
-      (kind === 'PC' ? '<li>Am PC fragt der Browser beim Öffnen meist einmal nach Erlaubnis: oben auf „☁ laden“ tippen und „Bei jedem Besuch zulassen“ wählen.</li><li>Ist die Datei gerade in Excel geöffnet, kann die App nicht speichern. Excel dann schließen.</li>' : '<li>Warte nach Änderungen am PC kurz, bis OneDrive die Datei abgeglichen hat. Beim Zurückkehren in die App wird neu abgeglichen.</li>') +
+      (kind === 'PC' ? '<li><b>Mehrere Dateien:</b> Ändert ein Gerät die eine Datei (z. B. das Handy die pCloud-Datei), übernimmt der PC diesen Stand beim nächsten Abgleich und schreibt ihn in alle anderen Dateien. Das passiert nur, solange die App am PC geöffnet ist – und beim Öffnen sowie beim Zurückkehren in das Fenster.</li>' +
+        '<li>Am PC fragt der Browser beim Öffnen meist einmal je Datei nach Erlaubnis: oben auf „☁ laden“ tippen und „Bei jedem Besuch zulassen“ wählen.</li><li>Ist eine Datei gerade in Excel geöffnet, kann die App sie nicht speichern. Excel dann schließen.</li>'
+        : '<li>Warte nach Änderungen auf einem anderen Gerät kurz, bis die Cloud die Datei abgeglichen hat. Beim Zurückkehren in die App wird neu abgeglichen.</li>') +
       '<li>Die Datei ist ein normales Backup: Du kannst sie am PC in Excel bearbeiten (vorher die App schließen).</li></ul>';
     openSheet(h, (b) => {
       b.querySelector('[data-close]').onclick = () => closeSheet();
       const run = async (fn) => { try { await fn(); } catch (e) { if (!/abort|abgebrochen/i.test(String(e && (e.name + e.message)))) toast('Fehler: ' + (e.message || e)); } openStorage(); };
       const name = 'Unterrichtsplaner_Speicherdatei.xlsx';
-      const bn = $('#stNew', b); if (bn) bn.onclick = () => run(async () => { await SY().connect(true, name); toast('Speicherdatei angelegt'); });
-      const bo = $('#stOpen', b); if (bo) bo.onclick = () => run(async () => {
+      const on = (id, fn) => { const x = $('#' + id, b); if (x) x.onclick = fn; };
+      on('stNew', () => run(async () => { await SY().connect(true, name); toast('Speicherdatei angelegt'); }));
+      on('stOpen', () => run(async () => {
         if (S.classes.length && !confirm('Der Stand aus der Datei ersetzt den Stand auf diesem Gerät. Fortfahren?')) return;
         await SY().connect(false); toast('Speicherdatei verbunden');
+      }));
+      on('stAddNew', () => run(async () => { await SY().connect(true, name); toast('Weitere Speicherdatei angelegt'); }));
+      on('stAddOpen', () => run(async () => {
+        const r = await SY().connect(false);
+        toast(r === 'asked' ? 'Speicherdatei verbunden' : 'Speicherdatei verbunden – alle Dateien haben jetzt denselben Stand');
+      }));
+      on('stNow', () => run(() => SY().syncNow({ userGesture: true })));
+      on('stOther', () => run(async () => { await SY().disconnect(); }));
+      on('stOff', () => run(async () => { if (confirm('Verbindung trennen? Die Daten bleiben auf diesem Gerät und in den Dateien.')) await SY().disconnect(); }));
+      b.querySelectorAll('[data-rm]').forEach((x) => {
+        x.onclick = () => run(async () => { if (confirm('Diese Speicherdatei nicht mehr abgleichen? Die Datei selbst bleibt bestehen.')) await SY().remove(x.dataset.rm); });
       });
-      const bw = $('#stNow', b); if (bw) bw.onclick = () => run(() => SY().syncNow({ userGesture: true }));
-      const bx = $('#stOther', b); if (bx) bx.onclick = () => run(async () => { await SY().disconnect(); });
-      const bf = $('#stOff', b); if (bf) bf.onclick = () => run(async () => { if (confirm('Verbindung trennen? Die Daten bleiben auf diesem Gerät und in der Datei.')) await SY().disconnect(); });
     });
   }
 
@@ -2713,7 +2832,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.5';
+  const VERSION = '1.6';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;

@@ -861,26 +861,36 @@
     if (cur) { const m = S.classes.find((c) => c.name === cur.name); V.tab = m ? m.id : 'week'; }
     if (!sheetOpen) render(); else renderTabs();
   }
+  let lastSyncErr = '';
   function syncStatus(st, txt) {
     const el = $('#syncSt'); if (!el) return;
     const map = { ok: ['☁', 'Speicherdatei: ' + txt], busy: ['⟳', txt], err: ['⚠', txt], ask: ['☁ laden', 'Speicherdatei „' + txt + '“ laden – zum Freigeben antippen'], off: ['', ''], na: ['', ''] };
     const m = map[st] || ['', ''];
     el.textContent = m[0]; el.title = m[1]; el.className = 'syncst s-' + st;
     el.hidden = !m[0];
-    if (st === 'err') toast(txt);
+    if (st === 'err' && txt !== lastSyncErr) toast(txt);
+    if (st !== 'busy') lastSyncErr = st === 'err' ? txt : '';
   }
-  function askConflict(name) {
+  // opts.files: je unterschiedlichem Stand die Namen der Dateien, die ihn enthalten; opts.local: auch dieses Gerät hat Änderungen
+  function askConflict(opts) {
     return new Promise((res) => {
       let done = false;
       const fin = (v) => { if (done) return; done = true; closeSheet(); res(v); };
-      const h = '<div class="sheethead"><div><b>Zwei unterschiedliche Stände</b></div><button class="x" data-close>×</button></div>' +
-        '<p>Die Speicherdatei „' + esc(name) + '“ wurde auf einem anderen Gerät (oder in Excel) geändert. Auf diesem Gerät gibt es aber auch Änderungen, die noch nicht gespeichert sind.</p>' +
-        '<p class="small muted">Welcher Stand soll gelten? Der andere geht verloren. Tipp: Vorher „Excel exportieren“, dann bleibt der Stand dieses Geräts als Kopie erhalten.</p>' +
-        '<div class="btnrow col"><button class="btn primary" id="cfFile">Stand aus der Datei laden</button><button class="btn" id="cfLocal">Stand dieses Geräts in die Datei speichern</button><button class="btn ghost" id="cfExp">Erst Excel exportieren</button></div>';
+      const multi = opts.files.length > 1 || (SY().info().files || []).length > 1;
+      const nm = (names) => names.map((n) => '„' + esc(n) + '“').join(' und ');
+      let h = '<div class="sheethead"><div><b>Unterschiedliche Stände</b></div><button class="x" data-close>×</button></div>';
+      h += '<p>' + (opts.files.length > 1
+        ? 'Die Speicherdateien wurden auf verschiedenen Geräten unterschiedlich geändert.'
+        : 'Die Speicherdatei ' + nm(opts.files[0]) + ' wurde auf einem anderen Gerät (oder in Excel) geändert.') +
+        (opts.local ? ' Auf diesem Gerät gibt es ebenfalls einen anderen Stand.' : '') + '</p>';
+      h += '<p class="small muted">Welcher Stand soll gelten? ' + (multi ? 'Er wird in alle Speicherdateien geschrieben, ' : '') + 'die anderen gehen verloren. Tipp: Vorher „Excel exportieren“, dann bleibt der Stand dieses Geräts als Kopie erhalten.</p>';
+      h += '<div class="btnrow col">';
+      opts.files.forEach((names, i) => { h += '<button class="btn' + (i === 0 ? ' primary' : '') + '" data-pick="' + i + '">Stand aus ' + nm(names) + ' laden</button>'; });
+      if (opts.local) h += '<button class="btn" data-pick="local">Stand dieses Geräts behalten' + (multi ? ' und überall speichern' : ' und in die Datei speichern') + '</button>';
+      h += '<button class="btn ghost" id="cfExp">Erst Excel exportieren</button></div>';
       openSheet(h, (b) => {
         b.querySelector('[data-close]').onclick = () => fin(null);
-        $('#cfFile', b).onclick = () => fin('file');
-        $('#cfLocal', b).onclick = () => fin('local');
+        b.querySelectorAll('[data-pick]').forEach((x) => { x.onclick = () => { const v = x.dataset.pick; fin(v === 'local' ? 'local' : Number(v)); }; });
         $('#cfExp', b).onclick = () => { exportExcel(); };
       });
     });
@@ -889,31 +899,50 @@
     const I = SY().info();
     const kind = I.kind === 'android' ? 'Android' : 'PC';
     let h = '<div class="sheethead"><div><b>Speicherdatei</b></div><button class="x" data-close>×</button></div>';
-    h += '<p class="small">Eine Excel-Datei, die beim Öffnen automatisch geladen und nach jeder Änderung automatisch gespeichert wird. Lege sie in deinen <b>OneDrive-Ordner</b>, dann gleicht OneDrive sie zwischen PC und Handy ab – wie eine Cloud. Am Handy wählst du sie in der Dateiauswahl unter „OneDrive“.</p>';
+    h += '<p class="small">Eine Excel-Datei, die beim Öffnen automatisch geladen und nach jeder Änderung automatisch gespeichert wird. Liegt sie in einem Cloud-Ordner (OneDrive, pCloud …), gleicht die Cloud sie zwischen den Geräten ab.' +
+      (I.multi ? ' Am PC kannst du <b>mehrere Speicherdateien</b> verbinden, z. B. eine in OneDrive und eine in pCloud: Der PC hält dann beide auf demselben Stand.' : '') + '</p>';
     if (!I.available) h += '<div class="ttwarn">Dieser Browser kann keine Datei dauerhaft verbinden. Bitte die PC-Datei in <b>Microsoft Edge</b> oder <b>Google Chrome</b> öffnen.</div>';
     else if (I.on) {
-      h += '<div class="card pad"><b>Verbunden:</b> ' + esc(I.name) + '<div class="small muted">' + (I.saved ? 'Zuletzt gespeichert: ' + new Date(I.saved).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '') + '</div></div>';
-      h += '<div class="btnrow col"><button class="btn primary" id="stNow">Jetzt abgleichen</button><button class="btn" id="stOther">Andere Datei wählen …</button><button class="btn ghost danger" id="stOff">Verbindung trennen</button></div>';
+      h += '<div class="card pad"><b>Verbunden:</b>';
+      I.files.forEach((f) => {
+        h += '<div class="strow"><span>📄 ' + esc(f.name) + '</span>' + (I.multi && I.files.length > 1 ? '<button class="btn ghost danger small" data-rm="' + esc(f.id) + '">entfernen</button>' : '') + '</div>';
+      });
+      h += '<div class="small muted">' + (I.saved ? 'Zuletzt gespeichert: ' + new Date(I.saved).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '') + '</div></div>';
+      h += '<div class="btnrow col"><button class="btn primary" id="stNow">Jetzt abgleichen</button>';
+      if (I.multi) h += '<button class="btn" id="stAddNew">Weitere Speicherdatei anlegen (z. B. in pCloud) …</button><button class="btn" id="stAddOpen">Weitere vorhandene Speicherdatei verbinden …</button>';
+      else h += '<button class="btn" id="stOther">Andere Datei wählen …</button>';
+      h += '<button class="btn ghost danger" id="stOff">' + (I.files.length > 1 ? 'Alle Verbindungen trennen' : 'Verbindung trennen') + '</button></div>';
     } else {
       h += '<div class="btnrow col"><button class="btn primary" id="stNew">Neue Speicherdatei anlegen (mit dem aktuellen Stand)</button><button class="btn" id="stOpen">Vorhandene Speicherdatei wählen (Stand wird geladen)</button></div>';
     }
     h += '<h3>So funktioniert es</h3><ul class="small"><li>Beim Öffnen der App wird die Datei gelesen. Hat sie sich geändert (anderes Gerät oder Excel), wird ihr Stand übernommen.</li>' +
       '<li>Jede Änderung wird nach etwa 2 Sekunden in die Datei geschrieben.</li>' +
       '<li>Wurde auf beiden Seiten geändert, fragt die App, welcher Stand gelten soll.</li>' +
-      (kind === 'PC' ? '<li>Am PC fragt der Browser beim Öffnen meist einmal nach Erlaubnis: oben auf „☁ laden“ tippen und „Bei jedem Besuch zulassen“ wählen.</li><li>Ist die Datei gerade in Excel geöffnet, kann die App nicht speichern. Excel dann schließen.</li>' : '<li>Warte nach Änderungen am PC kurz, bis OneDrive die Datei abgeglichen hat. Beim Zurückkehren in die App wird neu abgeglichen.</li>') +
+      (kind === 'PC' ? '<li><b>Mehrere Dateien:</b> Ändert ein Gerät die eine Datei (z. B. das Handy die pCloud-Datei), übernimmt der PC diesen Stand beim nächsten Abgleich und schreibt ihn in alle anderen Dateien. Das passiert nur, solange die App am PC geöffnet ist – und beim Öffnen sowie beim Zurückkehren in das Fenster.</li>' +
+        '<li>Am PC fragt der Browser beim Öffnen meist einmal je Datei nach Erlaubnis: oben auf „☁ laden“ tippen und „Bei jedem Besuch zulassen“ wählen.</li><li>Ist eine Datei gerade in Excel geöffnet, kann die App sie nicht speichern. Excel dann schließen.</li>'
+        : '<li>Warte nach Änderungen auf einem anderen Gerät kurz, bis die Cloud die Datei abgeglichen hat. Beim Zurückkehren in die App wird neu abgeglichen.</li>') +
       '<li>Die Datei ist ein normales Backup: Du kannst sie am PC in Excel bearbeiten (vorher die App schließen).</li></ul>';
     openSheet(h, (b) => {
       b.querySelector('[data-close]').onclick = () => closeSheet();
       const run = async (fn) => { try { await fn(); } catch (e) { if (!/abort|abgebrochen/i.test(String(e && (e.name + e.message)))) toast('Fehler: ' + (e.message || e)); } openStorage(); };
       const name = 'Unterrichtsplaner_Speicherdatei.xlsx';
-      const bn = $('#stNew', b); if (bn) bn.onclick = () => run(async () => { await SY().connect(true, name); toast('Speicherdatei angelegt'); });
-      const bo = $('#stOpen', b); if (bo) bo.onclick = () => run(async () => {
+      const on = (id, fn) => { const x = $('#' + id, b); if (x) x.onclick = fn; };
+      on('stNew', () => run(async () => { await SY().connect(true, name); toast('Speicherdatei angelegt'); }));
+      on('stOpen', () => run(async () => {
         if (S.classes.length && !confirm('Der Stand aus der Datei ersetzt den Stand auf diesem Gerät. Fortfahren?')) return;
         await SY().connect(false); toast('Speicherdatei verbunden');
+      }));
+      on('stAddNew', () => run(async () => { await SY().connect(true, name); toast('Weitere Speicherdatei angelegt'); }));
+      on('stAddOpen', () => run(async () => {
+        const r = await SY().connect(false);
+        toast(r === 'asked' ? 'Speicherdatei verbunden' : 'Speicherdatei verbunden – alle Dateien haben jetzt denselben Stand');
+      }));
+      on('stNow', () => run(() => SY().syncNow({ userGesture: true })));
+      on('stOther', () => run(async () => { await SY().disconnect(); }));
+      on('stOff', () => run(async () => { if (confirm('Verbindung trennen? Die Daten bleiben auf diesem Gerät und in den Dateien.')) await SY().disconnect(); }));
+      b.querySelectorAll('[data-rm]').forEach((x) => {
+        x.onclick = () => run(async () => { if (confirm('Diese Speicherdatei nicht mehr abgleichen? Die Datei selbst bleibt bestehen.')) await SY().remove(x.dataset.rm); });
       });
-      const bw = $('#stNow', b); if (bw) bw.onclick = () => run(() => SY().syncNow({ userGesture: true }));
-      const bx = $('#stOther', b); if (bx) bx.onclick = () => run(async () => { await SY().disconnect(); });
-      const bf = $('#stOff', b); if (bf) bf.onclick = () => run(async () => { if (confirm('Verbindung trennen? Die Daten bleiben auf diesem Gerät und in der Datei.')) await SY().disconnect(); });
     });
   }
 
@@ -999,7 +1028,7 @@
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.5';
+  const VERSION = '1.6';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;

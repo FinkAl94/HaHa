@@ -1,4 +1,4 @@
-/* Speicherdatei: eine Excel-Datei (z. B. im OneDrive-Ordner) wird beim Öffnen geladen und nach jeder Änderung gespeichert.
+/* Speicherdatei: eine oder (am PC) mehrere Excel-Dateien (z. B. im OneDrive-Ordner) wird beim Öffnen geladen und nach jeder Änderung gespeichert.
    PC/Browser: File System Access API (Edge, Chrome). Android-App: Dateiauswahl des Systems (AndroidBridge.storage*). */
 (function (root) {
   'use strict';
@@ -26,101 +26,169 @@
   }
 
   // ---------- Speicherorte ----------
+  // Jeder Speicherort liefert eine Liste von Zielen: { id, name(), permitted(ask), read(), write(bytes) }.
+  // PC: beliebig viele Dateien (z. B. eine im OneDrive-Ordner und eine im pCloud-Laufwerk). Android: genau eine.
+  const XLSX = { description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } };
+  function pcTarget(f) {
+    return {
+      id: f.id,
+      name: () => f.h.name,
+      async permitted(ask) {
+        const o = { mode: 'readwrite' };
+        try {
+          if ((await f.h.queryPermission(o)) === 'granted') return true;
+          return ask ? (await f.h.requestPermission(o)) === 'granted' : false;
+        } catch (e) { return false; }
+      },
+      async read() { const x = await f.h.getFile(); return new Uint8Array(await x.arrayBuffer()); },
+      async write(bytes) { const w = await f.h.createWritable(); await w.write(bytes); await w.close(); },
+    };
+  }
   const PC = {
-    kind: 'pc',
+    kind: 'pc', multi: true,
     ok: () => typeof root.showOpenFilePicker === 'function',
-    handle: null,
-    async restore() { try { this.handle = await idb('readonly', (st) => st.get('file')) || null; } catch (e) { this.handle = null; } return !!this.handle; },
-    async keep(h) { this.handle = h; await idb('readwrite', (st) => st.put(h, 'file')); },
-    async forget() { this.handle = null; try { await idb('readwrite', (st) => st.delete('file')); } catch (e) { /* egal */ } },
-    name() { return this.handle ? this.handle.name : ''; },
-    async permitted(ask) {
-      if (!this.handle) return false;
-      const o = { mode: 'readwrite' };
-      if ((await this.handle.queryPermission(o)) === 'granted') return true;
-      return ask ? (await this.handle.requestPermission(o)) === 'granted' : false;
+    files: [],
+    async restore() {
+      try {
+        let list = await idb('readonly', (st) => st.get('files'));
+        if (!Array.isArray(list)) { // Version 1.4/1.5: nur eine Datei
+          const h = await idb('readonly', (st) => st.get('file'));
+          list = h ? [{ id: 'f1', h: h }] : [];
+          if (h) await idb('readwrite', (st) => { st.put(list, 'files'); st.delete('file'); });
+        }
+        this.files = list;
+      } catch (e) { this.files = []; }
+      return this.files.length > 0;
     },
-    async pickExisting() {
-      const [h] = await root.showOpenFilePicker({ types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }], multiple: false });
-      await this.keep(h); return h.name;
+    async store() { const l = this.files; await idb('readwrite', (st) => st.put(l, 'files')); },
+    targets() { return this.files.map(pcTarget); },
+    async add(h) {
+      for (const f of this.files) if (f.h.isSameEntry && await f.h.isSameEntry(h)) throw new Error('Diese Datei ist schon verbunden.');
+      const id = 'f' + Date.now().toString(36);
+      this.files.push({ id: id, h: h }); await this.store(); return id;
     },
-    async pickNew(suggested) {
-      const h = await root.showSaveFilePicker({ suggestedName: suggested, types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }] });
-      await this.keep(h); return h.name;
-    },
-    async read() { const f = await this.handle.getFile(); return new Uint8Array(await f.arrayBuffer()); },
-    async write(bytes) { const w = await this.handle.createWritable(); await w.write(bytes); await w.close(); },
+    async remove(id) { this.files = this.files.filter((f) => f.id !== id); await this.store(); },
+    async forget() { this.files = []; try { await idb('readwrite', (st) => { st.delete('files'); st.delete('file'); }); } catch (e) { /* egal */ } },
+    async pickExisting() { const [h] = await root.showOpenFilePicker({ types: [XLSX], multiple: false }); return this.add(h); },
+    async pickNew(suggested) { const h = await root.showSaveFilePicker({ suggestedName: suggested, types: [XLSX] }); return this.add(h); },
   };
   const AND = {
-    kind: 'android',
+    kind: 'android', multi: false,
     ok: () => !!(root.AndroidBridge && root.AndroidBridge.storagePick),
-    async restore() { return !!this.name(); },
+    async restore() { return !!root.AndroidBridge.storageName(); },
+    targets() {
+      const n = root.AndroidBridge.storageName() || '';
+      if (!n) return [];
+      return [{
+        id: 'and', name: () => root.AndroidBridge.storageName() || n,
+        async permitted() { return true; },
+        async read() { const s = root.AndroidBridge.storageRead(); if (s == null) throw new Error('Datei konnte nicht gelesen werden'); return unb64(s); }, // "" = leere Datei
+        async write(bytes) { if (!root.AndroidBridge.storageWrite(b64(bytes))) throw new Error('Datei konnte nicht gespeichert werden'); },
+      }];
+    },
+    async remove() { root.AndroidBridge.storageForget(); },
     async forget() { root.AndroidBridge.storageForget(); },
-    name() { return root.AndroidBridge.storageName() || ''; },
-    async permitted() { return !!this.name(); },
     pick(create, suggested) {
       return new Promise((res, rej) => {
-        root.uplanerStoragePicked = (ok, name) => { root.uplanerStoragePicked = null; ok ? res(name) : rej(new Error('abgebrochen')); };
+        root.uplanerStoragePicked = (ok, name) => { root.uplanerStoragePicked = null; ok ? res('and') : rej(new Error('abgebrochen')); };
         root.AndroidBridge.storagePick(!!create, suggested || '');
       });
     },
     pickExisting() { return this.pick(false); },
     pickNew(s) { return this.pick(true, s); },
-    async read() { const s = root.AndroidBridge.storageRead(); if (s == null || s === '') throw new Error('Datei konnte nicht gelesen werden'); return unb64(s); },
-    async write(bytes) { if (!root.AndroidBridge.storageWrite(b64(bytes))) throw new Error('Datei konnte nicht gespeichert werden'); },
   };
 
   // ---------- Synchronisierung ----------
   // App liefert: getBytes() -> Uint8Array (aktueller Stand als Excel), applyBytes(bytes) (Stand aus Datei übernehmen),
-  // onStatus(status, text), askConflict(name) -> Promise<'file'|'local'|null>
+  // onStatus(status, text), askConflict({ files: [[Dateinamen je Stand]], local: bool }) -> Promise<Index | 'local' | null>
+  // meta.cur = Prüfsumme des gültigen Stands, meta.hashes[id] = Prüfsumme, die zuletzt in Datei id stand (oder dort gelesen wurde).
   let app = null, dev = null, meta = null, timer = null, busy = false, again = false;
   function loadMeta() { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } }
   function saveMeta() { try { localStorage.setItem(SKEY, JSON.stringify(meta)); } catch (e) { /* egal */ } }
   function status(st, txt) { meta.status = st; if (app) app.onStatus(st, txt || ''); }
+  function errText(e) { return (e && (e.message || e.name)) || String(e); }
 
   async function init(a) {
     app = a; meta = loadMeta();
+    if (!meta.hashes) meta.hashes = {};
     dev = AND.ok() ? AND : PC.ok() ? PC : null;
     if (!dev || !meta.on) { status(dev ? 'off' : 'na'); return; }
     if (!(await dev.restore())) { meta.on = false; saveMeta(); status('off'); return; }
-    if (await dev.permitted(false)) await syncNow(); else status('ask', dev.name());
+    if (meta.hash !== undefined) { // Übernahme aus Version 1.4/1.5 (eine Datei)
+      const t = dev.targets()[0];
+      if (t) meta.hashes[t.id] = meta.hash;
+      meta.cur = meta.hash; delete meta.hash; saveMeta();
+    }
+    await syncNow();
   }
-  // Abgleich: Datei geändert? lokal geändert?
+
   async function syncNow(opts) {
     opts = opts || {};
     if (!meta || !meta.on || !dev) return;
     if (busy) { again = true; return; }
     busy = true;
-    try {
-      if (!(await dev.permitted(!!opts.userGesture))) { status('ask', dev.name()); return; }
-      status('busy', 'Abgleich …');
-      let bytes;
-      try { bytes = await dev.read(); } catch (e) { status('err', 'Speicherdatei nicht erreichbar: ' + (e.message || e)); return; }
-      const fileChanged = !!(bytes.length && hash(bytes) !== meta.hash);
-      if (fileChanged && meta.dirty) {
-        const pick = await app.askConflict(dev.name());
-        if (pick === 'file') { await app.applyBytes(bytes); meta.hash = hash(bytes); meta.dirty = false; saveMeta(); status('ok', 'geladen'); return; }
-        if (pick !== 'local') { status('err', 'Abgleich offen – Stand nicht gespeichert'); return; }
-        await writeLocal();
-        return;
-      }
-      if (fileChanged) { await app.applyBytes(bytes); meta.hash = hash(bytes); meta.dirty = false; saveMeta(); status('ok', 'aus Datei geladen'); return; }
-      if (meta.dirty || !bytes.length) { await writeLocal(); return; }
-      status('ok', 'aktuell');
-    } finally {
+    try { await doSync(!!opts.userGesture); } finally {
       busy = false;
       if (again) { again = false; setTimeout(() => syncNow(), 50); }
     }
   }
-  async function writeLocal() {
-    try {
-      const bytes = await app.getBytes();
-      await dev.write(bytes);
-      meta.hash = hash(bytes); meta.dirty = false; meta.saved = new Date().toISOString(); saveMeta();
-      status('ok', 'gespeichert');
-    } catch (e) {
-      status('err', 'Nicht gespeichert (' + (e.message || e) + '). Ist die Datei z. B. in Excel geöffnet? Neuer Versuch bei der nächsten Änderung.');
+  async function doSync(gesture) {
+    const ts = dev.targets();
+    if (!ts.length) { meta.on = false; saveMeta(); status('off'); return; }
+    const avail = [], missing = [];
+    for (const t of ts) ((await t.permitted(gesture)) ? avail : missing).push(t);
+    if (!avail.length) { status('ask', missing.map((t) => t.name()).join(', ')); return; }
+    status('busy', 'Abgleich …');
+    const reads = [], errs = [];
+    for (const t of avail) {
+      try { const b = await t.read(); reads.push({ t: t, b: b, h: hash(b) }); } catch (e) { errs.push(t.name() + ': nicht erreichbar (' + errText(e) + ')'); }
     }
+    if (reads.length) {
+      // geändert = Datei enthält etwas anderes als das, was diese App zuletzt dort gesehen oder hineingeschrieben hat
+      const changed = reads.filter((r) => r.b.length && r.h !== meta.hashes[r.t.id]);
+      const groups = [];
+      for (const r of changed) { const g = groups.find((x) => x.h === r.h); if (g) g.rs.push(r); else groups.push({ h: r.h, b: r.b, rs: [r] }); }
+      let src = null; // null: nichts übernehmen, 'local': Stand dieses Geräts, sonst eine Gruppe
+      if (!groups.length) src = meta.dirty ? 'local' : null;
+      else if (groups.length === 1 && !meta.dirty) src = groups[0];
+      else {
+        const pick = await app.askConflict({ files: groups.map((g) => g.rs.map((r) => r.t.name())), local: !!meta.dirty });
+        if (pick === 'local') src = 'local';
+        else if (typeof pick === 'number' && groups[pick]) src = groups[pick];
+        else { status('err', 'Abgleich offen – nichts gespeichert. Zum erneuten Abgleich oben antippen.'); return; }
+      }
+      if (src && src !== 'local') {
+        await app.applyBytes(src.b);
+        meta.cur = src.h; meta.dirty = false;
+        for (const r of src.rs) meta.hashes[r.t.id] = r.h;
+        saveMeta();
+        await copyTo(reads.filter((r) => r.h !== src.h), src.b, src.h, errs);
+      } else if (src === 'local') {
+        await writeLocal(reads, errs);
+      } else {
+        // nichts geändert: nur Dateien nachziehen, die leer sind oder einen älteren Stand haben (z. B. war das Laufwerk nicht da)
+        const fresh = reads.find((r) => r.b.length && r.h === meta.cur);
+        const stale = reads.filter((r) => !r.b.length || meta.hashes[r.t.id] !== meta.cur);
+        if (stale.length) { if (fresh) await copyTo(stale, fresh.b, fresh.h, errs); else await writeLocal(reads, errs); }
+      }
+    }
+    if (missing.length) { status('ask', missing.map((t) => t.name()).join(', ')); return; }
+    if (errs.length) { status('err', errs.join(' · ')); return; }
+    status('ok', ts.length > 1 ? 'alle ' + ts.length + ' Dateien aktuell' : 'aktuell');
+  }
+  async function copyTo(rs, bytes, h, errs) {
+    for (const r of rs) {
+      try { await r.t.write(bytes); meta.hashes[r.t.id] = h; }
+      catch (e) { errs.push(r.t.name() + ': nicht gespeichert (' + errText(e) + '). Ist die Datei z. B. in Excel geöffnet?'); }
+    }
+    meta.saved = new Date().toISOString(); saveMeta();
+  }
+  async function writeLocal(rs, errs) {
+    let bytes;
+    try { bytes = await app.getBytes(); } catch (e) { errs.push('Stand konnte nicht erzeugt werden (' + errText(e) + ')'); return; }
+    const h = hash(bytes);
+    meta.cur = h; meta.dirty = false; saveMeta();
+    await copyTo(rs, bytes, h, errs);
   }
   function changed() { // nach jeder Änderung in der App
     if (!meta) return;
@@ -128,19 +196,39 @@
     if (!meta.on) return;
     clearTimeout(timer); timer = setTimeout(() => syncNow(), 1500);
   }
-  // Verbinden: vorhandene Datei laden oder neue mit aktuellem Stand anlegen
+  // Verbinden: erste Datei → vorhandene laden oder neue mit aktuellem Stand anlegen.
+  // Weitere Datei (nur PC) → neue bekommt den aktuellen Stand; bei einer vorhandenen mit anderem Inhalt fragt die App, welcher Stand gilt.
   async function connect(createNew, suggested) {
     if (!dev) throw new Error('Dieser Browser kann keine Datei dauerhaft verbinden (bitte Edge oder Chrome verwenden).');
-    if (createNew) await dev.pickNew(suggested); else await dev.pickExisting();
+    const first = !meta.on || !dev.targets().length;
+    if (!first && !dev.multi) throw new Error('Hier ist nur eine Speicherdatei möglich.');
+    if (first && dev.kind === 'pc') await PC.forget();
+    const id = createNew ? await dev.pickNew(suggested) : await dev.pickExisting();
     meta.on = true;
-    if (createNew) { meta.dirty = true; meta.hash = null; saveMeta(); await writeLocal(); return 'created'; }
-    meta.hash = null; meta.dirty = false; saveMeta();
-    const bytes = await dev.read();
-    if (bytes.length) { await app.applyBytes(bytes); meta.hash = hash(bytes); saveMeta(); status('ok', 'aus Datei geladen'); return 'loaded'; }
-    await writeLocal(); return 'created';
+    if (first) { meta.hashes = {}; meta.cur = null; }
+    delete meta.hashes[id];
+    if (createNew) { meta.dirty = true; saveMeta(); await syncNow(); return 'created'; }
+    const t = dev.targets().find((x) => x.id === id);
+    const bytes = await t.read();
+    if (!bytes.length) { meta.dirty = true; saveMeta(); await syncNow(); return 'created'; }
+    if (first) { meta.dirty = false; saveMeta(); await syncNow(); return 'loaded'; }
+    if (hash(bytes) === meta.cur) { meta.hashes[id] = meta.cur; saveMeta(); await syncNow(); return 'same'; }
+    meta.dirty = true; saveMeta(); // → Rückfrage: Stand der neuen Datei oder bisheriger Stand
+    await syncNow({ userGesture: true });
+    return 'asked';
   }
-  async function disconnect() { if (dev) await dev.forget(); meta.on = false; meta.hash = null; saveMeta(); status('off'); }
-  function info() { return { available: !!dev, kind: dev ? dev.kind : null, on: !!(meta && meta.on), name: dev && meta && meta.on ? dev.name() : '', saved: meta && meta.saved, status: meta && meta.status }; }
+  async function remove(id) {
+    if (!dev) return;
+    await dev.remove(id); delete meta.hashes[id];
+    if (!dev.targets().length) { meta.on = false; meta.cur = null; }
+    saveMeta();
+    if (meta.on) await syncNow(); else status('off');
+  }
+  async function disconnect() { if (dev) await dev.forget(); meta.on = false; meta.cur = null; meta.hashes = {}; saveMeta(); status('off'); }
+  function info() {
+    const files = dev && meta && meta.on ? dev.targets().map((t) => ({ id: t.id, name: t.name() })) : [];
+    return { available: !!dev, kind: dev ? dev.kind : null, multi: !!(dev && dev.multi), on: !!(meta && meta.on), files: files, name: files.map((f) => f.name).join(', '), saved: meta && meta.saved, status: meta && meta.status };
+  }
 
-  root.UplanerSync = { init: init, syncNow: syncNow, changed: changed, connect: connect, disconnect: disconnect, info: info, _hash: hash, _pc: PC };
+  root.UplanerSync = { init: init, syncNow: syncNow, changed: changed, connect: connect, remove: remove, disconnect: disconnect, info: info, _hash: hash, _pc: PC };
 })(this);

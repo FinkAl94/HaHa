@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
                 ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[65536]; int n;
                 while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
                 return Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { return null; }
         }
         @JavascriptInterface
         public boolean storageWrite(String base64) {
