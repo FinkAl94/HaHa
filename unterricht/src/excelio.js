@@ -426,12 +426,17 @@
     if (sick) importSick(sick, state);
     const sj = wb.getWorksheet('Schuljahr');
     if (sj) {
-      const cal = { start: null, end: null, free: [] };
+      const cal = { start: null, end: null, free: [], grades: [] };
       for (let r = 2; r <= sj.rowCount; r++) {
         const row = sj.getRow(r);
         const a = cellDate(row.getCell(1).value), b = cellDate(row.getCell(2).value), t = txt(row.getCell(3).value);
         if (!a) continue;
-        if (/schuljahresbeginn/i.test(t)) cal.start = a;
+        if (/^notenschluss/i.test(t)) {
+          const names = txt(row.getCell(4).value).split(/[;,\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+          const only = names.map(function (n) { const c = state.classes.find(function (x) { return x.name === n; }) || state.classes.find(function (x) { return Core.normName(x.name) === Core.normName(n); }); return c ? c.id : null; }).filter(Boolean);
+          cal.grades.push({ date: a, label: t.replace(/^notenschluss\s*[:–-]?\s*/i, ''), only: only });
+        }
+        else if (/schuljahresbeginn/i.test(t)) cal.start = a;
         else if (/schuljahresende/i.test(t)) cal.end = a;
         else cal.free.push({ from: a, to: b && b >= a ? b : a, label: t || 'frei' });
       }
@@ -547,7 +552,9 @@
       ];
       headStyle(ws.getRow(1));
       const L = Core.layout(state, cls);
+      const dated = []; // [Excel-Zeile, Datum]
       L.rows.forEach(function (r) {
+        if (r.type !== 'sep') dated.push([ws.rowCount + 1, r.slot.date]);
         if (r.type === 'sep') {
           const row = ws.addRow(['', null, '', '', '', r.label, '', '', '', '', '']);
           row.font = { bold: true, italic: true };
@@ -586,6 +593,14 @@
           cell.alignment = { vertical: 'top', wrapText: c >= 5 };
         }
       }
+      // Notenschluss: dicke Linie unter der letzten Stunde davor
+      Core.gradeCuts(state, cls).forEach(function (g) {
+        let hit = null;
+        dated.forEach(function (d) { if (d[1] <= g.date) hit = d; });
+        if (!hit || !dated.some(function (d) { return d[1] > g.date; })) return;
+        const thick = { style: 'thick', color: { argb: 'FF5E35B1' } };
+        for (let c = 1; c <= 12; c++) { const cell = ws.getRow(hit[0]).getCell(c); cell.border = Object.assign({}, cell.border, { bottom: thick }); }
+      });
       const ref = 'A2:D' + last + ' J2:K' + last;
       ws.addConditionalFormatting({
         ref: ref,
@@ -666,12 +681,19 @@
     // Schuljahr
     const cal = state.calendar || Core.defaultCalendar();
     const sj = wb.addWorksheet('Schuljahr');
-    sj.columns = [{ header: 'von', width: 12 }, { header: 'bis', width: 12 }, { header: 'Bezeichnung', width: 34 }];
+    sj.columns = [{ header: 'von', width: 12 }, { header: 'bis', width: 12 }, { header: 'Bezeichnung', width: 34 }, { header: 'nur für Reiter (Notenschluss)', width: 30 }];
     headStyle(sj.getRow(1));
     const addD = function (a, b, t) { const r = sj.addRow([a ? xDate(a) : null, b ? xDate(b) : null, t]); r.getCell(1).numFmt = 'dd.mm.yyyy'; r.getCell(2).numFmt = 'dd.mm.yyyy'; };
     addD(cal.start, null, 'Schuljahresbeginn');
     addD(cal.end, null, 'Schuljahresende');
     cal.free.forEach(function (f) { addD(f.from, f.to || f.from, f.label); });
+    (cal.grades || []).forEach(function (g) {
+      const names = (g.only || []).map(function (id) { const c = state.classes.find(function (x) { return x.id === id; }); return c ? c.name : null; }).filter(Boolean);
+      const r = sj.addRow([xDate(g.date), null, 'Notenschluss' + (g.label ? ': ' + g.label : ''), names.join('; ')]);
+      r.getCell(1).numFmt = 'dd.mm.yyyy'; r.font = { bold: true, color: { argb: 'FF5E35B1' } };
+    });
+    sj.getCell('F1').value = 'Notenschluss: Zeile mit Datum in „von“ und Bezeichnung „Notenschluss: Zwischenzeugnis“ o. Ä.; Spalte D leer = gilt für alle Reiter.';
+    sj.getCell('F1').font = { italic: true, color: { argb: 'FF616161' } };
 
     const kd = wb.addWorksheet('Kinder');
     kd.columns = [{ header: 'Name', width: 24 }];

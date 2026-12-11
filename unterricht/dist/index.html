@@ -174,6 +174,13 @@ table.ctab td.cl{white-space:normal}
 .syncst.s-ask{background:#fb8c00;font-weight:600}
 .syncst.s-err{background:#e53935}
 .strow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.08);word-break:break-all}
+.gradeline{position:relative;margin:12px 0;border-top:4px solid #5e35b1;text-align:center;height:0}
+.gradeline span,table.ctab tr.cgrade span{display:inline-block;transform:translateY(-55%);background:#ede7f6;color:#4527a0;border:2px solid #5e35b1;border-radius:14px;padding:2px 12px;font-size:13px}
+table.ctab tr.cgrade td{border-top:4px solid #5e35b1;padding:0 0 6px;text-align:center;background:transparent;height:16px}
+.gradechip{display:inline-block;background:#5e35b1;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:6px}
+.graderow{border-left-color:#5e35b1}
+.chkwrap{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 8px}
+.chk{display:flex;align-items:center;gap:4px;font-weight:400}
 .mgrow{border-top:1px solid rgba(0,0,0,.1);padding:8px 0}
 .mglab{font-size:13px;margin-bottom:6px}
 .mgopt{display:block;width:100%;text-align:left;border:2px solid #cfd8dc;background:#fff;border-radius:8px;padding:6px 10px;margin:4px 0;font:inherit;cursor:pointer;white-space:pre-wrap;word-break:break-word}
@@ -653,6 +660,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   function movePin(cls, item, newKey) { item.pin = newKey; item.color = 'or'; }
 
+  // Notenschluss-Termine, die für diese Klasse gelten (ohne Auswahl: alle Klassen), nach Datum
+  function gradeCuts(state, cls) {
+    const g = (state.calendar && state.calendar.grades) || [];
+    return g.filter(function (x) { return x.date && (!x.only || !x.only.length || (cls && x.only.indexOf(cls.id) >= 0)); })
+      .slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
   function trimItems(cls) { // überzählige leere Items am Ende entfernen
     while (cls.items.length && itemEmpty(cls.items[cls.items.length - 1])) cls.items.pop();
   }
@@ -701,7 +714,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const api = {
     uid, COLORS, RED, HL, FIELDS, FIELD_LABELS, STATUS_TO_COLOR, SICK_KINDS, AUTO, emptyState, newClass, newItem, itemEmpty, buildSlots,
     sickReason, sickHits, layout, findRow, placeItemAt, ensureItem, setColor, insertEmptyBefore, deleteItem,
-    blockSlot, unblockSlot, movePin, trimItems, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,
+    blockSlot, unblockSlot, movePin, trimItems, gradeCuts, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,
     defaultCalendar, freeOn, generateSlotList, applyTimetable, suggestClass, currentMapping, coursesOf, parseLinks, toOneDriveRel, oneDriveWeb, oneDriveRootOf, normName, addDaysIso, std: function (slot) { return slot.p || slot.n; },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -1136,12 +1149,17 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (sick) importSick(sick, state);
     const sj = wb.getWorksheet('Schuljahr');
     if (sj) {
-      const cal = { start: null, end: null, free: [] };
+      const cal = { start: null, end: null, free: [], grades: [] };
       for (let r = 2; r <= sj.rowCount; r++) {
         const row = sj.getRow(r);
         const a = cellDate(row.getCell(1).value), b = cellDate(row.getCell(2).value), t = txt(row.getCell(3).value);
         if (!a) continue;
-        if (/schuljahresbeginn/i.test(t)) cal.start = a;
+        if (/^notenschluss/i.test(t)) {
+          const names = txt(row.getCell(4).value).split(/[;,\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+          const only = names.map(function (n) { const c = state.classes.find(function (x) { return x.name === n; }) || state.classes.find(function (x) { return Core.normName(x.name) === Core.normName(n); }); return c ? c.id : null; }).filter(Boolean);
+          cal.grades.push({ date: a, label: t.replace(/^notenschluss\s*[:–-]?\s*/i, ''), only: only });
+        }
+        else if (/schuljahresbeginn/i.test(t)) cal.start = a;
         else if (/schuljahresende/i.test(t)) cal.end = a;
         else cal.free.push({ from: a, to: b && b >= a ? b : a, label: t || 'frei' });
       }
@@ -1257,7 +1275,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       ];
       headStyle(ws.getRow(1));
       const L = Core.layout(state, cls);
+      const dated = []; // [Excel-Zeile, Datum]
       L.rows.forEach(function (r) {
+        if (r.type !== 'sep') dated.push([ws.rowCount + 1, r.slot.date]);
         if (r.type === 'sep') {
           const row = ws.addRow(['', null, '', '', '', r.label, '', '', '', '', '']);
           row.font = { bold: true, italic: true };
@@ -1296,6 +1316,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           cell.alignment = { vertical: 'top', wrapText: c >= 5 };
         }
       }
+      // Notenschluss: dicke Linie unter der letzten Stunde davor
+      Core.gradeCuts(state, cls).forEach(function (g) {
+        let hit = null;
+        dated.forEach(function (d) { if (d[1] <= g.date) hit = d; });
+        if (!hit || !dated.some(function (d) { return d[1] > g.date; })) return;
+        const thick = { style: 'thick', color: { argb: 'FF5E35B1' } };
+        for (let c = 1; c <= 12; c++) { const cell = ws.getRow(hit[0]).getCell(c); cell.border = Object.assign({}, cell.border, { bottom: thick }); }
+      });
       const ref = 'A2:D' + last + ' J2:K' + last;
       ws.addConditionalFormatting({
         ref: ref,
@@ -1376,12 +1404,19 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     // Schuljahr
     const cal = state.calendar || Core.defaultCalendar();
     const sj = wb.addWorksheet('Schuljahr');
-    sj.columns = [{ header: 'von', width: 12 }, { header: 'bis', width: 12 }, { header: 'Bezeichnung', width: 34 }];
+    sj.columns = [{ header: 'von', width: 12 }, { header: 'bis', width: 12 }, { header: 'Bezeichnung', width: 34 }, { header: 'nur für Reiter (Notenschluss)', width: 30 }];
     headStyle(sj.getRow(1));
     const addD = function (a, b, t) { const r = sj.addRow([a ? xDate(a) : null, b ? xDate(b) : null, t]); r.getCell(1).numFmt = 'dd.mm.yyyy'; r.getCell(2).numFmt = 'dd.mm.yyyy'; };
     addD(cal.start, null, 'Schuljahresbeginn');
     addD(cal.end, null, 'Schuljahresende');
     cal.free.forEach(function (f) { addD(f.from, f.to || f.from, f.label); });
+    (cal.grades || []).forEach(function (g) {
+      const names = (g.only || []).map(function (id) { const c = state.classes.find(function (x) { return x.id === id; }); return c ? c.name : null; }).filter(Boolean);
+      const r = sj.addRow([xDate(g.date), null, 'Notenschluss' + (g.label ? ': ' + g.label : ''), names.join('; ')]);
+      r.getCell(1).numFmt = 'dd.mm.yyyy'; r.font = { bold: true, color: { argb: 'FF5E35B1' } };
+    });
+    sj.getCell('F1').value = 'Notenschluss: Zeile mit Datum in „von“ und Bezeichnung „Notenschluss: Zwischenzeugnis“ o. Ä.; Spalte D leer = gilt für alle Reiter.';
+    sj.getCell('F1').font = { italic: true, color: { argb: 'FF616161' } };
 
     const kd = wb.addWorksheet('Kinder');
     kd.columns = [{ header: 'Name', width: 24 }];
@@ -2204,13 +2239,28 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       (hidden ? '<button class="btn ghost" id="btnPast">Frühere anzeigen (' + hidden + ')</button>' : (V.showPast ? '<button class="btn ghost" id="btnPast">Frühere ausblenden</button>' : '')) + '</div>';
     let lastSeq = null, lastWeek = null, anchorSet = false, skipSep = !V.showPast;
     const grid = useGrid();
+    // Notenschluss-Linien
+    const cuts = C.gradeCuts(S, c).map((g) => ({ g: g, left: L.rows.filter((r) => r.type === 'lesson' && !r.blocked && r.slot.date >= today() && r.slot.date <= g.date).length }));
+    let ci = 0;
+    const nextDate = {}; // Trennzeile (Ferien) -> Datum der nächsten Stunde: Notenschluss davor steht vor den Ferien
+    for (let i = L.rows.length - 1, nd = '9999'; i >= 0; i--) { if (L.rows[i].type === 'sep') nextDate[i] = nd; else nd = L.rows[i].slot.date; }
+    const cutText = (x) => '<b>Notenschluss' + (x.g.label ? ' ' + esc(x.g.label) : '') + '</b> · ' + esc(dlabel(x.g.date)) + ' · ' + (x.g.date < today() ? 'vorbei' : x.left === 1 ? 'noch 1 Stunde' : 'noch ' + x.left + ' Stunden');
+    const cutsBefore = (date, show, tableCols) => {
+      let o = '';
+      while (ci < cuts.length && cuts[ci].g.date < date) {
+        if (show) o += tableCols ? '<tr class="cgrade"><td colspan="' + tableCols + '"><span>' + cutText(cuts[ci]) + '</span></td></tr>' : '<div class="gradeline"><span>' + cutText(cuts[ci]) + '</span></div>';
+        ci++;
+      }
+      return o;
+    };
     main.classList.toggle('wide', grid);
     h = h.replace('</div>', '<span class="grow"></span><div class="seg small-seg" id="cLayout"><button data-l="list"' + (grid ? '' : ' class="sel"') + '>Liste</button><button data-l="grid"' + (grid ? ' class="sel"' : '') + '>Tabelle</button></div></div>');
     if (grid) {
       const N = 9;
       h += '<div class="ctwrap"><table class="ctab"><thead><tr><th class="st"></th><th class="cd">Datum</th><th class="cs">Std.</th><th>Sequenz</th><th>Thema</th><th>To-Do</th><th>Material</th><th>Notizen</th><th class="cl">Ordner / Links</th></tr></thead><tbody>';
-      L.rows.forEach((r) => {
-        if (r.type === 'sep') { if (!skipSep) h += '<tr class="csep"><td colspan="' + N + '">' + esc(r.label) + '</td></tr>'; return; }
+      L.rows.forEach((r, ri) => {
+        if (r.type === 'sep') { h += cutsBefore(nextDate[ri], !skipSep, N); if (!skipSep) h += '<tr class="csep"><td colspan="' + N + '">' + esc(r.label) + '</td></tr>'; return; }
+        h += cutsBefore(r.slot.date, V.showPast || r.slot.date >= from, N);
         if (!V.showPast && r.slot.date < from) return;
         skipSep = false;
         const s1 = r.slot, it = r.item;
@@ -2239,8 +2289,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       }
       h += '</tbody></table></div>';
     }
-    if (!grid) L.rows.forEach((r) => {
-      if (r.type === 'sep') { if (!skipSep) h += '<div class="sepbar">' + esc(r.label) + '</div>'; return; }
+    if (!grid) L.rows.forEach((r, ri) => {
+      if (r.type === 'sep') { h += cutsBefore(nextDate[ri], !skipSep, 0); if (!skipSep) h += '<div class="sepbar">' + esc(r.label) + '</div>'; return; }
+      h += cutsBefore(r.slot.date, V.showPast || r.slot.date >= from, 0);
       if (!V.showPast && r.slot.date < from) return;
       skipSep = false;
       const wk = mondayOf(r.slot.date);
@@ -2291,7 +2342,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const sortList = (list) => list.sort((a, b) => (a.r.slot.p && b.r.slot.p && a.r.slot.p !== b.r.slot.p) ? a.r.slot.p - b.r.slot.p : a.c === b.c ? a.r.slot.n - b.r.slot.n : S.classes.indexOf(a.c) - S.classes.indexOf(b.c));
     const dayHead = (d, tag) => {
       const sick = S.sick.filter((e) => e.date === d);
-      const inner = '<b>' + esc(dlabel(d)) + '</b>' + (sick.length ? '<span class="sickchip">' + esc(sick.map(C.sickReason).join(', ')) + '</span>' : '') + '<button class="mini" data-sickday="' + d + '">krank…</button>';
+      const gs = ((S.calendar && S.calendar.grades) || []).filter((g) => g.date === d);
+      const inner = '<b>' + esc(dlabel(d)) + '</b>' + (gs.length ? '<span class="gradechip">Notenschluss' + esc(gs.map((g) => g.label ? ' ' + g.label : '').join(',')) + '</span>' : '') + (sick.length ? '<span class="sickchip">' + esc(sick.map(C.sickReason).join(', ')) + '</span>' : '') + '<button class="mini" data-sickday="' + d + '">krank…</button>';
       if (tag === 'th') return '<th class="gday"><div class="dayhead' + (d === today() ? ' istoday' : '') + '">' + inner + '</div></th>';
       return '<div class="dayhead' + (d === today() ? ' istoday" id="anchorToday' : '') + '">' + inner + '</div>';
     };
@@ -2572,6 +2624,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       '<button class="btn" id="mStore">Speicherdatei (automatisch laden und speichern)' + (SY() && SY().info().on ? ' ✓' : '') + '</button>' +
       '<button class="btn" id="mTT">Stundenplan (Bild einlesen, Klassen anlegen)</button>' +
       '<button class="btn" id="mCal">Schuljahr und freie Tage</button>' +
+      '<button class="btn" id="mGrades">Notenschluss' + (S.calendar && S.calendar.grades && S.calendar.grades.length ? ' ✓' : '') + '</button>' +
       '<button class="btn" id="mOD">OneDrive für Ordner-Links' + (S.onedrive ? ' ✓' : '') + '</button>' +
       '<button class="btn" id="mClasses">Klassen verwalten</button>' +
       '<button class="btn" id="mHelp">Hilfe und Farben</button>' +
@@ -2586,6 +2639,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       $('#mStore', b).onclick = () => openStorage();
       $('#mOD', b).onclick = () => openOneDrive();
       $('#mCal', b).onclick = () => openCalendar();
+      $('#mGrades', b).onclick = () => openGrades();
       $('#mHelp', b).onclick = () => openHelp();
       $('#mReset', b).onclick = () => {
         if (!confirm('Wirklich alle Klassen, Stunden und Krankheitseinträge auf diesem Gerät löschen? Vorher ein Backup exportieren!')) return;
@@ -2794,6 +2848,49 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               C.applyTimetable(S, tt, tt.from > m ? tt.from : m, C.currentMapping(S, tt));
             }
           });
+        };
+      });
+    };
+    draw();
+  }
+
+  // ---------- Notenschluss ----------
+  function openGrades() {
+    const list = JSON.parse(JSON.stringify((S.calendar && S.calendar.grades) || []));
+    const sel = {};
+    const draw = () => {
+      list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+      let h = '<div class="sheethead"><div><b>Notenschluss</b></div><button class="x" data-close>×</button></div>';
+      h += '<p class="small">In jeder Klasse erscheint eine durchgezogene Linie nach der letzten Stunde vor dem Notenschluss (Stunden am Notenschluss-Tag zählen noch davor), mit der Zahl der verbleibenden Stunden.</p>';
+      if (!list.length) h += '<p class="small muted">Noch kein Notenschluss eingetragen.</p>';
+      list.forEach((g, i) => {
+        const names = (g.only || []).map((id) => { const k = S.classes.find((x) => x.id === id); return k ? k.name : null; }).filter(Boolean);
+        h += '<div class="sickrow graderow"><div><b>Notenschluss' + (g.label ? ' ' + esc(g.label) : '') + '</b><div class="small muted">' + esc(dlabel(g.date)) + ' · ' + (names.length ? 'nur ' + esc(names.join(', ')) : 'alle Klassen') + '</div></div><button class="btn ghost danger" data-delg="' + i + '">Löschen</button></div>';
+      });
+      h += '<div class="seqhead">Neuer Notenschluss</div>';
+      h += '<div class="grid2"><div><label>Datum</label><input type="date" id="gDate"></div><div><label>Bezeichnung (optional)</label><input id="gLab" placeholder="z. B. Zwischenzeugnis"></div></div>';
+      if (S.classes.length) {
+        h += '<label>Gilt für (nichts angekreuzt = alle Klassen)</label><div class="chkwrap">' +
+          S.classes.map((k) => '<label class="chk"><input type="checkbox" data-gc="' + k.id + '"' + (sel[k.id] ? ' checked' : '') + '> ' + esc(k.name) + '</label>').join('') + '</div>';
+      }
+      h += '<div class="btnrow"><button class="btn" id="gAdd">+ hinzufügen</button></div>';
+      h += '<div class="btnrow"><button class="btn primary" id="gSave">Speichern</button></div>';
+      openSheet(h, (b) => {
+        b.querySelector('[data-close]').onclick = () => closeSheet();
+        b.querySelectorAll('[data-delg]').forEach((x) => x.onclick = () => { list.splice(+x.dataset.delg, 1); draw(); });
+        b.querySelectorAll('[data-gc]').forEach((x) => x.onchange = () => { sel[x.dataset.gc] = x.checked; });
+        $('#gAdd', b).onclick = () => {
+          const d = $('#gDate', b).value;
+          if (!d) { toast('Bitte ein Datum wählen'); return; }
+          list.push({ date: d, label: $('#gLab', b).value.trim(), only: S.classes.filter((k) => sel[k.id]).map((k) => k.id) });
+          Object.keys(sel).forEach((k) => delete sel[k]);
+          draw();
+        };
+        $('#gSave', b).onclick = () => {
+          const d = $('#gDate', b).value;
+          if (d && !list.some((g) => g.date === d)) list.push({ date: d, label: $('#gLab', b).value.trim(), only: S.classes.filter((k) => sel[k.id]).map((k) => k.id) });
+          closeSheet();
+          mutate('Notenschluss gespeichert', () => { S.calendar = S.calendar || C.defaultCalendar(); S.calendar.grades = list; });
         };
       });
     };
@@ -3129,7 +3226,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.7';
+  const VERSION = '1.8';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;

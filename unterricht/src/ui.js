@@ -214,13 +214,28 @@
       (hidden ? '<button class="btn ghost" id="btnPast">Frühere anzeigen (' + hidden + ')</button>' : (V.showPast ? '<button class="btn ghost" id="btnPast">Frühere ausblenden</button>' : '')) + '</div>';
     let lastSeq = null, lastWeek = null, anchorSet = false, skipSep = !V.showPast;
     const grid = useGrid();
+    // Notenschluss-Linien
+    const cuts = C.gradeCuts(S, c).map((g) => ({ g: g, left: L.rows.filter((r) => r.type === 'lesson' && !r.blocked && r.slot.date >= today() && r.slot.date <= g.date).length }));
+    let ci = 0;
+    const nextDate = {}; // Trennzeile (Ferien) -> Datum der nächsten Stunde: Notenschluss davor steht vor den Ferien
+    for (let i = L.rows.length - 1, nd = '9999'; i >= 0; i--) { if (L.rows[i].type === 'sep') nextDate[i] = nd; else nd = L.rows[i].slot.date; }
+    const cutText = (x) => '<b>Notenschluss' + (x.g.label ? ' ' + esc(x.g.label) : '') + '</b> · ' + esc(dlabel(x.g.date)) + ' · ' + (x.g.date < today() ? 'vorbei' : x.left === 1 ? 'noch 1 Stunde' : 'noch ' + x.left + ' Stunden');
+    const cutsBefore = (date, show, tableCols) => {
+      let o = '';
+      while (ci < cuts.length && cuts[ci].g.date < date) {
+        if (show) o += tableCols ? '<tr class="cgrade"><td colspan="' + tableCols + '"><span>' + cutText(cuts[ci]) + '</span></td></tr>' : '<div class="gradeline"><span>' + cutText(cuts[ci]) + '</span></div>';
+        ci++;
+      }
+      return o;
+    };
     main.classList.toggle('wide', grid);
     h = h.replace('</div>', '<span class="grow"></span><div class="seg small-seg" id="cLayout"><button data-l="list"' + (grid ? '' : ' class="sel"') + '>Liste</button><button data-l="grid"' + (grid ? ' class="sel"' : '') + '>Tabelle</button></div></div>');
     if (grid) {
       const N = 9;
       h += '<div class="ctwrap"><table class="ctab"><thead><tr><th class="st"></th><th class="cd">Datum</th><th class="cs">Std.</th><th>Sequenz</th><th>Thema</th><th>To-Do</th><th>Material</th><th>Notizen</th><th class="cl">Ordner / Links</th></tr></thead><tbody>';
-      L.rows.forEach((r) => {
-        if (r.type === 'sep') { if (!skipSep) h += '<tr class="csep"><td colspan="' + N + '">' + esc(r.label) + '</td></tr>'; return; }
+      L.rows.forEach((r, ri) => {
+        if (r.type === 'sep') { h += cutsBefore(nextDate[ri], !skipSep, N); if (!skipSep) h += '<tr class="csep"><td colspan="' + N + '">' + esc(r.label) + '</td></tr>'; return; }
+        h += cutsBefore(r.slot.date, V.showPast || r.slot.date >= from, N);
         if (!V.showPast && r.slot.date < from) return;
         skipSep = false;
         const s1 = r.slot, it = r.item;
@@ -249,8 +264,9 @@
       }
       h += '</tbody></table></div>';
     }
-    if (!grid) L.rows.forEach((r) => {
-      if (r.type === 'sep') { if (!skipSep) h += '<div class="sepbar">' + esc(r.label) + '</div>'; return; }
+    if (!grid) L.rows.forEach((r, ri) => {
+      if (r.type === 'sep') { h += cutsBefore(nextDate[ri], !skipSep, 0); if (!skipSep) h += '<div class="sepbar">' + esc(r.label) + '</div>'; return; }
+      h += cutsBefore(r.slot.date, V.showPast || r.slot.date >= from, 0);
       if (!V.showPast && r.slot.date < from) return;
       skipSep = false;
       const wk = mondayOf(r.slot.date);
@@ -301,7 +317,8 @@
     const sortList = (list) => list.sort((a, b) => (a.r.slot.p && b.r.slot.p && a.r.slot.p !== b.r.slot.p) ? a.r.slot.p - b.r.slot.p : a.c === b.c ? a.r.slot.n - b.r.slot.n : S.classes.indexOf(a.c) - S.classes.indexOf(b.c));
     const dayHead = (d, tag) => {
       const sick = S.sick.filter((e) => e.date === d);
-      const inner = '<b>' + esc(dlabel(d)) + '</b>' + (sick.length ? '<span class="sickchip">' + esc(sick.map(C.sickReason).join(', ')) + '</span>' : '') + '<button class="mini" data-sickday="' + d + '">krank…</button>';
+      const gs = ((S.calendar && S.calendar.grades) || []).filter((g) => g.date === d);
+      const inner = '<b>' + esc(dlabel(d)) + '</b>' + (gs.length ? '<span class="gradechip">Notenschluss' + esc(gs.map((g) => g.label ? ' ' + g.label : '').join(',')) + '</span>' : '') + (sick.length ? '<span class="sickchip">' + esc(sick.map(C.sickReason).join(', ')) + '</span>' : '') + '<button class="mini" data-sickday="' + d + '">krank…</button>';
       if (tag === 'th') return '<th class="gday"><div class="dayhead' + (d === today() ? ' istoday' : '') + '">' + inner + '</div></th>';
       return '<div class="dayhead' + (d === today() ? ' istoday" id="anchorToday' : '') + '">' + inner + '</div>';
     };
@@ -582,6 +599,7 @@
       '<button class="btn" id="mStore">Speicherdatei (automatisch laden und speichern)' + (SY() && SY().info().on ? ' ✓' : '') + '</button>' +
       '<button class="btn" id="mTT">Stundenplan (Bild einlesen, Klassen anlegen)</button>' +
       '<button class="btn" id="mCal">Schuljahr und freie Tage</button>' +
+      '<button class="btn" id="mGrades">Notenschluss' + (S.calendar && S.calendar.grades && S.calendar.grades.length ? ' ✓' : '') + '</button>' +
       '<button class="btn" id="mOD">OneDrive für Ordner-Links' + (S.onedrive ? ' ✓' : '') + '</button>' +
       '<button class="btn" id="mClasses">Klassen verwalten</button>' +
       '<button class="btn" id="mHelp">Hilfe und Farben</button>' +
@@ -596,6 +614,7 @@
       $('#mStore', b).onclick = () => openStorage();
       $('#mOD', b).onclick = () => openOneDrive();
       $('#mCal', b).onclick = () => openCalendar();
+      $('#mGrades', b).onclick = () => openGrades();
       $('#mHelp', b).onclick = () => openHelp();
       $('#mReset', b).onclick = () => {
         if (!confirm('Wirklich alle Klassen, Stunden und Krankheitseinträge auf diesem Gerät löschen? Vorher ein Backup exportieren!')) return;
@@ -804,6 +823,49 @@
               C.applyTimetable(S, tt, tt.from > m ? tt.from : m, C.currentMapping(S, tt));
             }
           });
+        };
+      });
+    };
+    draw();
+  }
+
+  // ---------- Notenschluss ----------
+  function openGrades() {
+    const list = JSON.parse(JSON.stringify((S.calendar && S.calendar.grades) || []));
+    const sel = {};
+    const draw = () => {
+      list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+      let h = '<div class="sheethead"><div><b>Notenschluss</b></div><button class="x" data-close>×</button></div>';
+      h += '<p class="small">In jeder Klasse erscheint eine durchgezogene Linie nach der letzten Stunde vor dem Notenschluss (Stunden am Notenschluss-Tag zählen noch davor), mit der Zahl der verbleibenden Stunden.</p>';
+      if (!list.length) h += '<p class="small muted">Noch kein Notenschluss eingetragen.</p>';
+      list.forEach((g, i) => {
+        const names = (g.only || []).map((id) => { const k = S.classes.find((x) => x.id === id); return k ? k.name : null; }).filter(Boolean);
+        h += '<div class="sickrow graderow"><div><b>Notenschluss' + (g.label ? ' ' + esc(g.label) : '') + '</b><div class="small muted">' + esc(dlabel(g.date)) + ' · ' + (names.length ? 'nur ' + esc(names.join(', ')) : 'alle Klassen') + '</div></div><button class="btn ghost danger" data-delg="' + i + '">Löschen</button></div>';
+      });
+      h += '<div class="seqhead">Neuer Notenschluss</div>';
+      h += '<div class="grid2"><div><label>Datum</label><input type="date" id="gDate"></div><div><label>Bezeichnung (optional)</label><input id="gLab" placeholder="z. B. Zwischenzeugnis"></div></div>';
+      if (S.classes.length) {
+        h += '<label>Gilt für (nichts angekreuzt = alle Klassen)</label><div class="chkwrap">' +
+          S.classes.map((k) => '<label class="chk"><input type="checkbox" data-gc="' + k.id + '"' + (sel[k.id] ? ' checked' : '') + '> ' + esc(k.name) + '</label>').join('') + '</div>';
+      }
+      h += '<div class="btnrow"><button class="btn" id="gAdd">+ hinzufügen</button></div>';
+      h += '<div class="btnrow"><button class="btn primary" id="gSave">Speichern</button></div>';
+      openSheet(h, (b) => {
+        b.querySelector('[data-close]').onclick = () => closeSheet();
+        b.querySelectorAll('[data-delg]').forEach((x) => x.onclick = () => { list.splice(+x.dataset.delg, 1); draw(); });
+        b.querySelectorAll('[data-gc]').forEach((x) => x.onchange = () => { sel[x.dataset.gc] = x.checked; });
+        $('#gAdd', b).onclick = () => {
+          const d = $('#gDate', b).value;
+          if (!d) { toast('Bitte ein Datum wählen'); return; }
+          list.push({ date: d, label: $('#gLab', b).value.trim(), only: S.classes.filter((k) => sel[k.id]).map((k) => k.id) });
+          Object.keys(sel).forEach((k) => delete sel[k]);
+          draw();
+        };
+        $('#gSave', b).onclick = () => {
+          const d = $('#gDate', b).value;
+          if (d && !list.some((g) => g.date === d)) list.push({ date: d, label: $('#gLab', b).value.trim(), only: S.classes.filter((k) => sel[k.id]).map((k) => k.id) });
+          closeSheet();
+          mutate('Notenschluss gespeichert', () => { S.calendar = S.calendar || C.defaultCalendar(); S.calendar.grades = list; });
         };
       });
     };
@@ -1139,7 +1201,7 @@
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.7';
+  const VERSION = '1.8';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;

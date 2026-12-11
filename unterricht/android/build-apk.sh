@@ -20,7 +20,7 @@ java -cp "$TOOLS/d8.jar" com.android.tools.r8.D8 --release --min-api 24 --lib "$
   --output "$B/apk" $(find "$B/apk/classes" -name '*.class')
 (cd "$B/apk" && zip -q -0 base.apk classes.dex)
 python3 "$HERE/zipalign.py" "$B/apk/base.apk" "$B/apk/aligned.apk"
-KS="${KEYSTORE:-$B/apk/tmp.keystore}"
+KS="${KEYSTORE:-$B/signing.keystore}" # bleibt zwischen den Builds erhalten (build/ ist nicht im Repository)
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias app -keyalg RSA -keysize 2048 \
   -validity 10000 -dname "CN=Unterrichtsplaner" >/dev/null 2>&1
 mkdir -p "$(dirname "$OUT")"

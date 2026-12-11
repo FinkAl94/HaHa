@@ -387,6 +387,12 @@
 
   function movePin(cls, item, newKey) { item.pin = newKey; item.color = 'or'; }
 
+  // Notenschluss-Termine, die für diese Klasse gelten (ohne Auswahl: alle Klassen), nach Datum
+  function gradeCuts(state, cls) {
+    const g = (state.calendar && state.calendar.grades) || [];
+    return g.filter(function (x) { return x.date && (!x.only || !x.only.length || (cls && x.only.indexOf(cls.id) >= 0)); })
+      .slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
   function trimItems(cls) { // überzählige leere Items am Ende entfernen
     while (cls.items.length && itemEmpty(cls.items[cls.items.length - 1])) cls.items.pop();
   }
@@ -435,7 +441,7 @@
   const api = {
     uid, COLORS, RED, HL, FIELDS, FIELD_LABELS, STATUS_TO_COLOR, SICK_KINDS, AUTO, emptyState, newClass, newItem, itemEmpty, buildSlots,
     sickReason, sickHits, layout, findRow, placeItemAt, ensureItem, setColor, insertEmptyBefore, deleteItem,
-    blockSlot, unblockSlot, movePin, trimItems, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,
+    blockSlot, unblockSlot, movePin, trimItems, gradeCuts, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,
     defaultCalendar, freeOn, generateSlotList, applyTimetable, suggestClass, currentMapping, coursesOf, parseLinks, toOneDriveRel, oneDriveWeb, oneDriveRootOf, normName, addDaysIso, std: function (slot) { return slot.p || slot.n; },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
