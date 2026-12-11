@@ -1,0 +1,1652 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b5e20">
+<title>Spielesammlung</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f3f5f2;--card:#fff;--ink:#1c2420;--muted:#66736b;--line:#dfe5e0;--accent:#1b5e20;--accent2:#2e7d32;--soft:#e8f3e9;--star:#f9a825;--tpt:#0277bd;--red:#d32f2f}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body.noscroll{overflow:hidden}
+button{font:inherit;cursor:pointer}
+header{position:sticky;top:0;z-index:20;background:var(--accent);color:#fff;padding-top:env(safe-area-inset-top);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}
+.bar h1{font-size:19px;margin:0;flex:1;font-weight:700;letter-spacing:.2px}
+.hbtn{background:none;border:0;color:#fff;font-size:24px;line-height:1;padding:4px 8px;border-radius:8px}
+#sync{border:0;border-radius:14px;padding:4px 10px;font-size:12.5px;background:rgba(255,255,255,.16);color:#fff;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sync.err{background:#ffcdd2;color:#b71c1c} #sync.ask{background:#fff3c4;color:#6d4c00} #sync.off{background:rgba(255,255,255,.12);color:#e0f2e1}
+.searchrow{display:flex;gap:6px;padding:2px 12px 8px}
+#q{flex:1;border:0;border-radius:10px;padding:9px 12px;font-size:16px;min-width:0}
+.qchips{display:flex;gap:6px;overflow-x:auto;padding:0 12px 10px;scrollbar-width:none}
+.qchips::-webkit-scrollbar{display:none}
+.qc{flex:0 0 auto;border:0;border-radius:16px;padding:6px 12px;background:rgba(255,255,255,.14);color:#fff;font-size:14px;white-space:nowrap}
+.qc.on{background:#fff;color:var(--accent);font-weight:700}
+.qc .cd{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
+main{padding:6px 10px 100px;max-width:860px;margin:0 auto}
+.count{color:var(--muted);font-size:13.5px;margin:6px 4px}
+.lh{margin:14px 4px 4px;font-weight:800;color:var(--accent2);font-size:15px;scroll-margin-top:150px}
+.g{display:flex;gap:10px;align-items:flex-start;background:var(--card);border-radius:12px;margin:6px 0;padding:10px 8px 10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.05);cursor:pointer}
+.g:active{filter:brightness(.97)}
+.g .b{flex:1;min-width:0}
+.g .n{font-weight:650;font-size:16.5px}
+.g .k{font-size:14px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:1px}
+.meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:#43524a;margin-top:4px}
+.dots{display:inline-flex;gap:3px;margin-left:6px;vertical-align:1px}
+.dots i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.tog{display:flex;flex-direction:column;gap:2px}
+.tb{border:0;background:none;font-size:22px;line-height:1;padding:4px 6px;border-radius:8px;color:#c7cec9;filter:grayscale(1);opacity:.55}
+.tb.on{filter:none;opacity:1}
+.tb.tpt{font-size:12px;font-weight:800;padding:5px 4px;color:#fff;background:#b0bec5;border-radius:6px;filter:none;opacity:.5;letter-spacing:.3px}
+.tb.tpt.on{background:var(--tpt);opacity:1}
+#az{position:fixed;right:2px;top:170px;bottom:80px;display:flex;flex-direction:column;justify-content:center;z-index:15;font-size:11px;font-weight:700}
+#az a{color:var(--accent2);text-decoration:none;padding:1px 6px;text-align:center}
+#fab{position:fixed;right:18px;bottom:calc(20px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:var(--accent2);color:#fff;font-size:32px;box-shadow:0 3px 10px rgba(0,0,0,.25);z-index:25}
+.empty{text-align:center;padding:40px 16px;color:var(--muted)}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:10px 14px;font-size:15px}
+.btn.primary{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:650}
+.btn.danger{color:var(--red);border-color:#f2c4c4}
+.btn.small{padding:6px 10px;font-size:13.5px}
+.btn:disabled{opacity:.5}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.btnrow .btn{flex:1}
+.col{flex-direction:column}
+/* Blatt */
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.sbody{background:#fff;width:100%;max-width:680px;max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:0 16px calc(22px + env(safe-area-inset-bottom));animation:up .16s ease-out}
+@media(min-width:760px){.sheet{align-items:center}.sbody{border-radius:16px;max-height:90vh}}
+@keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
+.shead{display:flex;align-items:center;gap:8px;position:sticky;top:0;background:#fff;padding:12px 0 8px;border-bottom:1px solid var(--line);z-index:3}
+.shead h2{flex:1;margin:0;font-size:19px;line-height:1.25}
+.x{border:0;background:none;font-size:28px;line-height:1;color:var(--muted);padding:0 6px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px;font-weight:650}
+input,textarea,select{width:100%;font:inherit;padding:10px 12px;border:1px solid #cdd6cf;border-radius:10px;background:#fff;color:var(--ink)}
+textarea{resize:vertical;min-height:70px}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--accent2);border-color:transparent}
+input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertical-align:-1px}
+.two{display:flex;gap:10px}.two>*{flex:1;min-width:0}
+.range{display:flex;align-items:center;gap:6px}.range span{color:var(--muted)}
+.seg{display:flex;border:1px solid #cdd6cf;border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;padding:9px 4px;font-size:14.5px}
+.seg button+button{border-left:1px solid #cdd6cf}
+.seg button.sel{background:var(--accent2);color:#fff;font-weight:650}
+.chipset{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.kc{border:2px solid transparent;border-radius:16px;padding:6px 12px 6px 10px;font-size:14px;background:#eef2ef;color:var(--ink)}
+.kc i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
+.kc.sel{border-color:var(--accent2);background:var(--soft);font-weight:650}
+.dsec{margin:14px 0 0}
+.dsec h3{font-size:13px;color:var(--muted);margin:0 0 3px;text-transform:uppercase;letter-spacing:.4px}
+.dsec p{margin:0;white-space:pre-line}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:12px}
+.fact{background:var(--soft);border-radius:10px;padding:8px 10px}
+.fact b{display:block;font-size:12px;color:var(--muted);font-weight:650}
+.dtogs{display:flex;gap:8px;margin-top:10px}
+.dtog{flex:1;border:1px solid var(--line);border-radius:10px;background:#fff;padding:9px;font-size:15px}
+.dtog.on.f{background:#fff8e1;border-color:var(--star);font-weight:650}
+.dtog.on.t{background:#e1f5fe;border-color:var(--tpt);font-weight:650}
+.imgs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.imgs .im{position:relative;width:132px;height:100px;border-radius:10px;overflow:hidden;background:#eceff1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px}
+.imgs img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.imgs .del{position:absolute;top:4px;right:4px;border:0;border-radius:50%;width:26px;height:26px;background:rgba(0,0,0,.6);color:#fff;font-size:15px;line-height:1}
+#viewer{position:fixed;inset:0;background:#000;z-index:80;display:flex;align-items:center;justify-content:center;overflow:auto}
+#viewer img{max-width:100%;max-height:100%}
+#viewer.big{display:block}#viewer.big img{max-width:none;max-height:none}
+#viewer .x{position:fixed;top:calc(8px + env(safe-area-inset-top));right:10px;color:#fff;font-size:36px;z-index:2}
+.menu .btn{display:block;width:100%;text-align:left;margin:8px 0}
+.hint{font-size:13.5px;color:var(--muted);margin:8px 0}
+.box{background:var(--soft);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14.5px}
+.box.warn{background:#fff3e0}
+.loc{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
+.loc>div{flex:1;min-width:0;word-break:break-word}
+.katrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
+.katrow input[type=text]{flex:1;padding:7px 10px}
+.katrow .sw{width:30px;height:30px;border-radius:50%;border:2px solid rgba(0,0,0,.1);flex:0 0 30px}
+.katrow .cnt{font-size:12.5px;color:var(--muted);width:24px;text-align:right}
+.palette{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0}
+.palette button{width:30px;height:30px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #ccc}
+.cand{border:1px solid var(--line);border-radius:12px;padding:10px;margin:10px 0}
+.cand.off{opacity:.5}
+.cand .ch{display:flex;align-items:center;gap:6px}
+.cand .ch input[type=text]{flex:1;font-weight:650}
+.cand details summary{font-size:13.5px;color:var(--muted);padding:6px 0;cursor:pointer}
+.cand pre{white-space:pre-wrap;font:13.5px/1.4 inherit;margin:0;max-height:220px;overflow:auto;background:#f7f9f7;padding:8px;border-radius:8px}
+.cand .found{font-size:13px;color:#43524a;margin-top:4px}
+.cand .dup{color:#e65100;font-size:13px;font-weight:650}
+.cimgs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.cimgs label{margin:0;display:flex;flex-direction:column;align-items:center;font-weight:400;font-size:12px}
+.cimgs img{width:90px;height:68px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+#toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#263238;color:#fff;padding:10px 16px;border-radius:12px;z-index:90;font-size:14.5px;max-width:90vw;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.busy{position:fixed;inset:0;background:rgba(255,255,255,.75);z-index:95;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;font-weight:650;text-align:center;padding:20px}
+.spin{width:38px;height:38px;border:4px solid #c8e6c9;border-top-color:var(--accent2);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.hidden{display:none!important}
+@media(min-width:900px){.qchips{flex-wrap:wrap}main{max-width:1000px}#list{columns:2;column-gap:14px}#list .lh,#list .g{break-inside:avoid}#list .lh{column-span:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Spielesammlung</h1>
+    <button id="sync" class="off">nicht verbunden</button>
+    <button class="hbtn" id="menuBtn" aria-label="Menü">☰</button>
+  </div>
+  <div class="searchrow"><input id="q" type="search" placeholder="Suchen …" autocomplete="off"></div>
+  <div class="qchips" id="qchips"></div>
+</header>
+<main><div class="count" id="count"></div><div id="list"></div></main>
+<nav id="az"></nav>
+<button id="fab" aria-label="Neu">+</button>
+<div id="toast" class="hidden"></div>
+<input type="file" id="fileIn" class="hidden">
+<script>/* Spielesammlung – ZIP lesen (gespeichert/deflate) und schreiben (gespeichert), dazu einfache XLSX-Ein-/Ausgabe.
+   Läuft im Browser und in Node 18+ (DecompressionStream). */
+(function (root) {
+  'use strict';
+  const CRC = (function () { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  const enc = new TextEncoder(), dec = new TextDecoder();
+
+  async function inflateRaw(u8) {
+    const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  }
+
+  function read(u8) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let e = u8.length - 22;
+    while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('Keine gültige ZIP-Datei');
+    const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+    const ents = {};
+    for (let i = 0; i < n; i++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('ZIP-Verzeichnis beschädigt');
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+      const name = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+      p += 46 + nl + xl + cl;
+      const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+      ents[name] = { method: method, data: u8.subarray(start, start + csize) };
+    }
+    return {
+      names: Object.keys(ents),
+      has: (nm) => !!ents[nm],
+      async get(nm) {
+        const x = ents[nm]; if (!x) return null;
+        if (x.method === 0) return x.data.slice();
+        if (x.method === 8) return inflateRaw(x.data);
+        throw new Error('Unbekanntes ZIP-Verfahren');
+      },
+      async text(nm) { const b = await this.get(nm); return b ? dec.decode(b) : null; },
+    };
+  }
+
+  // files: [{ name, data: Uint8Array | string }] – ohne Kompression (Bilder sind schon komprimiert)
+  function write(files) {
+    const parts = [], cent = []; let off = 0;
+    const T = 0x6000, D = 0x5A21; // feste Zeit/Datum (2025-01-01): gleicher Inhalt → gleiche Datei
+    for (const f of files) {
+      const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, T, true); h.setUint16(12, D, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true);
+      h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+      c.setUint16(12, T, true); c.setUint16(14, D, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true);
+      c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      cent.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + data.length;
+    }
+    const csize = cent.reduce((s, x) => s + x.length, 0);
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+    const all = parts.concat(cent, [new Uint8Array(e.buffer)]);
+    const out = new Uint8Array(all.reduce((s, x) => s + x.length, 0)); let q = 0;
+    for (const x of all) { out.set(x, q); q += x.length; }
+    return out;
+  }
+
+  // ---------- XLSX ----------
+  function xesc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''); }
+  function colName(i) { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function colIndex(ref) { const m = /^([A-Z]+)/.exec(ref); let n = 0; for (const ch of m[1]) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; }
+
+  // sheets: [{ name, rows: [[wert,…],…], widths: [Zahl,…] }] – erste Zeile fett, Zeilenumbruch in allen Zellen
+  function xlsxWrite(sheets) {
+    const files = [];
+    files.push({ name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map((s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>' });
+    files.push({ name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' });
+    files.push({ name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map((s, i) => '<sheet name="' + xesc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>' });
+    files.push({ name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' });
+    files.push({ name: 'xl/styles.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2E7D32"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs></styleSheet>' });
+    sheets.forEach((s, si) => {
+      const rows = s.rows.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((v, ci) => {
+        const ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
+        if (v === null || v === undefined || v === '') return '';
+        if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>';
+        return '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + xesc(v) + '</t></is></c>';
+      }).join('') + '</row>').join('');
+      const cols = (s.widths || []).map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('');
+      files.push({ name: 'xl/worksheets/sheet' + (si + 1) + '.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' + (cols ? '<cols>' + cols + '</cols>' : '') + '<sheetData>' + rows + '</sheetData></worksheet>' });
+    });
+    return write(files);
+  }
+
+  // Liest alle Tabellenblätter: [{ name, rows: [[Text|Zahl,…]] }] (nur Werte, keine Formeln)
+  async function xlsxRead(u8, parseXml) {
+    const z = read(u8);
+    const wb = parseXml(await z.text('xl/workbook.xml'));
+    const relsXml = z.has('xl/_rels/workbook.xml.rels') ? parseXml(await z.text('xl/_rels/workbook.xml.rels')) : null;
+    const rels = {};
+    if (relsXml) for (const r of relsXml.getElementsByTagName('Relationship')) rels[r.getAttribute('Id')] = r.getAttribute('Target');
+    const shared = [];
+    if (z.has('xl/sharedStrings.xml')) {
+      const ss = parseXml(await z.text('xl/sharedStrings.xml'));
+      for (const si of ss.getElementsByTagName('si')) { let t = ''; for (const x of si.getElementsByTagName('t')) t += x.textContent; shared.push(t); }
+    }
+    const out = [];
+    const sh = wb.getElementsByTagName('sheet');
+    for (let i = 0; i < sh.length; i++) {
+      const rid = sh[i].getAttribute('r:id') || sh[i].getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+      let target = rels[rid] || ('worksheets/sheet' + (i + 1) + '.xml');
+      target = target.replace(/^\/?xl\//, '').replace(/^\//, '');
+      const x = await z.text('xl/' + target); if (!x) continue;
+      const doc = parseXml(x), rows = [];
+      for (const r of doc.getElementsByTagName('row')) {
+        const ri = (+r.getAttribute('r') || rows.length + 1) - 1, row = [];
+        for (const c of r.getElementsByTagName('c')) {
+          const ci = colIndex(c.getAttribute('r') || 'A'), t = c.getAttribute('t');
+          const v = c.getElementsByTagName('v')[0];
+          let val = '';
+          if (t === 's') val = shared[+(v && v.textContent)] || '';
+          else if (t === 'inlineStr') { val = ''; for (const x2 of c.getElementsByTagName('t')) val += x2.textContent; }
+          else if (t === 'b') val = v && v.textContent === '1' ? 'ja' : '';
+          else if (v) { const n = Number(v.textContent); val = t === 'str' || isNaN(n) ? v.textContent : n; }
+          row[ci] = val;
+        }
+        rows[ri] = row;
+      }
+      out.push({ name: sh[i].getAttribute('name'), rows: Array.from(rows, (r) => r || []) });
+    }
+    return out;
+  }
+
+  const Zip = { crc32, read, write, xlsxWrite, xlsxRead };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Zip; else root.Zip = Zip;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>/* Spielesammlung – Datenmodell, Zusammenführen pro Eintrag, Filter. Läuft im Browser und in Node. */
+(function (root) {
+  'use strict';
+  const FORMAT = 'spielesammlung', VERSION = 1;
+  const DATA_FILE = 'Spielesammlung.json', IMG_FILE = 'Spielesammlung-Bilder.zip';
+
+  // Startliste: feste IDs, damit zwei Geräte, die getrennt anfangen, keine doppelten Kategorien erzeugen
+  const START_CATS = [
+    ['Aufwärmen', '#ef6c00'], ['Fang- und Laufspiele', '#e53935'], ['Kleine Spiele', '#8e24aa'], ['Ballgewöhnung', '#1e88e5'],
+    ['Wurf- und Zielspiele', '#00897b'], ['Hinführung zu Sportspielen', '#3949ab'], ['Rückschlagspiele', '#00acc1'],
+    ['Staffeln und Wettkämpfe', '#f4511e'], ['Kooperation und Vertrauen', '#43a047'], ['Koordination und Reaktion', '#c0ca33'],
+    ['Fitness spielerisch', '#d81b60'], ['Spiele mit Großgeräten', '#6d4c41'], ['Ruhe- und Abschlussspiele', '#5e35b1'], ['Draußen', '#7cb342'],
+  ];
+  const COLORS = ['#e53935', '#d81b60', '#8e24aa', '#5e35b1', '#3949ab', '#1e88e5', '#00acc1', '#00897b', '#43a047', '#7cb342', '#c0ca33', '#fbc02d', '#ef6c00', '#f4511e', '#6d4c41', '#546e7a'];
+  const INTENS = ['niedrig', 'mittel', 'hoch'];
+
+  function slug(s) {
+    return 'k-' + String(s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+  function uid(prefix) {
+    const r = (typeof crypto !== 'undefined' && crypto.getRandomValues) ? Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('') : Math.random().toString(16).slice(2, 18);
+    return (prefix || 's') + '-' + Date.now().toString(36) + '-' + r;
+  }
+
+  function emptyState() {
+    const st = { games: {}, cats: {} };
+    START_CATS.forEach((c, i) => { const id = slug(c[0]); st.cats[id] = normCat({ id: id, name: c[0], color: c[1], o: i, u: 1 }); });
+    return st;
+  }
+
+  // ---------- Normalform (feste Schlüsselreihenfolge → gleicher Inhalt = gleicher Text) ----------
+  function num(v) { if (v === '' || v === null || v === undefined) return null; const n = Math.round(Number(v)); return isFinite(n) && n >= 0 ? n : null; }
+  function str(v) { return v === null || v === undefined ? '' : String(v).replace(/\r\n?/g, '\n').trim(); }
+  function normGame(g) {
+    if (g.del) return { id: String(g.id), u: +g.u || 0, del: true };
+    return {
+      id: String(g.id), name: str(g.name), kurz: str(g.kurz), ablauf: str(g.ablauf), varianten: str(g.varianten),
+      material: str(g.material), ohneMat: !!g.ohneMat,
+      spMin: num(g.spMin), spMax: num(g.spMax), jgVon: num(g.jgVon), jgBis: num(g.jgBis), dauer: num(g.dauer),
+      intens: INTENS.indexOf(g.intens) >= 0 ? g.intens : '',
+      kats: Array.from(new Set((g.kats || []).map(String))).sort(),
+      fav: !!g.fav, tpt: !!g.tpt, notizen: str(g.notizen),
+      bilder: (g.bilder || []).filter((b) => b && b.id).map((b) => ({ id: String(b.id), w: num(b.w) || 0, h: num(b.h) || 0 })),
+      c: +g.c || +g.u || 0, u: +g.u || 0,
+    };
+  }
+  function normCat(c) {
+    if (c.del) return { id: String(c.id), u: +c.u || 0, del: true };
+    return { id: String(c.id), name: str(c.name), color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color.toLowerCase() : '#546e7a', o: Number(c.o) || 0, u: +c.u || 0 };
+  }
+
+  // ---------- Zusammenführen: pro ID gewinnt der neuere Stand ----------
+  function newer(a, b) { // true, wenn b a ersetzen soll
+    if (!a) return true; if (!b) return false;
+    if (b.u !== a.u) return b.u > a.u;
+    const sa = JSON.stringify(a), sb = JSON.stringify(b);
+    return sb > sa; // Gleichstand: feste Regel, damit alle Geräte gleich entscheiden
+  }
+  function merge(a, b) {
+    const out = { games: Object.assign({}, a.games), cats: Object.assign({}, a.cats) };
+    let changed = false;
+    for (const k of ['games', 'cats']) for (const id in b[k]) if (newer(out[k][id], b[k][id])) { out[k][id] = b[k][id]; changed = true; }
+    out.changed = changed;
+    return out;
+  }
+
+  function serialize(st) {
+    const byId = (x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+    return JSON.stringify({
+      format: FORMAT, version: VERSION,
+      kategorien: Object.values(st.cats).sort(byId),
+      spiele: Object.values(st.games).sort(byId),
+    }, null, 1) + '\n';
+  }
+  function parse(text) {
+    let o;
+    try { o = JSON.parse(text); } catch (e) { throw new Error('Die Datei ist keine gültige JSON-Datei.'); }
+    if (!o || o.format !== FORMAT) throw new Error('Die Datei ist keine Spielesammlung-Datei.');
+    if (o.version > VERSION) throw new Error('Die Datei stammt aus einer neueren App-Version. Bitte App aktualisieren.');
+    const st = { games: {}, cats: {} };
+    (o.spiele || []).forEach((g) => { if (g && g.id) st.games[g.id] = normGame(g); });
+    (o.kategorien || []).forEach((c) => { if (c && c.id) st.cats[c.id] = normCat(c); });
+    return st;
+  }
+
+  function stamp(old) { return Math.max(Date.now(), old && old.u ? old.u + 1 : 0); }
+  function putGame(st, g) { const old = st.games[g.id]; const n = normGame(Object.assign({}, g, { u: stamp(old), c: (old && old.c) || g.c || Date.now() })); st.games[n.id] = n; return n; }
+  function delGame(st, id) { st.games[id] = { id: id, u: stamp(st.games[id]), del: true }; }
+  function putCat(st, c) { const old = st.cats[c.id]; const n = normCat(Object.assign({}, c, { u: stamp(old) })); st.cats[n.id] = n; return n; }
+  function delCat(st, id) { st.cats[id] = { id: id, u: stamp(st.cats[id]), del: true }; }
+
+  function games(st) { return Object.values(st.games).filter((g) => !g.del); }
+  function cats(st) { return Object.values(st.cats).filter((c) => !c.del).sort((a, b) => a.o - b.o || coll(a.name, b.name)); }
+  function imageIds(st) { const s = new Set(); games(st).forEach((g) => g.bilder.forEach((b) => s.add(b.id))); return s; }
+
+  // ---------- Sortierung, Buchstaben ----------
+  function coll(a, b) { return String(a).localeCompare(String(b), 'de', { sensitivity: 'base', numeric: true }); }
+  function letter(name) {
+    const c = String(name || '').trim().normalize('NFD').replace(/[̀-ͯ]/g, '').charAt(0).toUpperCase();
+    return /[A-Z]/.test(c) ? c : '#';
+  }
+  function sorted(list) { return list.slice().sort((a, b) => coll(a.name, b.name)); }
+
+  // ---------- Filter ----------
+  function fold(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss'); }
+  function matches(g, f) {
+    if (f.fav && !g.fav) return false;
+    if (f.tpt && !g.tpt) return false;
+    if (f.kats && f.kats.length && !f.kats.some((k) => g.kats.indexOf(k) >= 0)) return false;
+    if (f.n) { if ((g.spMin !== null && g.spMin > f.n) || (g.spMax !== null && g.spMax < f.n)) return false; }
+    if (f.jg) { if ((g.jgVon !== null && g.jgVon > f.jg) || (g.jgBis !== null && g.jgBis < f.jg)) return false; }
+    if (f.dauer && g.dauer !== null && g.dauer > f.dauer) return false;
+    if (f.intens && g.intens !== f.intens) return false;
+    if (f.ohneMat && !g.ohneMat) return false;
+    if (f.mat && fold(g.material).indexOf(fold(f.mat)) < 0) return false;
+    if (f.q) {
+      const hay = fold([g.name, g.kurz, g.ablauf, g.varianten, g.material, g.notizen].join(' '));
+      if (!fold(f.q).split(/\s+/).filter(Boolean).every((w) => hay.indexOf(w) >= 0)) return false;
+    }
+    return true;
+  }
+  function filterCount(f) { return ['n', 'jg', 'dauer', 'intens', 'ohneMat', 'mat'].filter((k) => f[k]).length; }
+
+  // ---------- Textangaben → Zahlen ----------
+  // „8–30“, „ab 10“, „bis 20“, „mind. 6“, „4 Teams à 5“ → { min, max }
+  function parseRange(s) {
+    s = String(s || '').toLowerCase();
+    if (!s.trim() || /beliebig|egal|alle/.test(s) && !/\d/.test(s)) return { min: null, max: null };
+    let m = s.match(/(\d+)\s*(?:-|–|—|bis)\s*(\d+)/);
+    if (m) return { min: +m[1], max: +m[2] };
+    m = s.match(/(?:ab|mind(?:estens|\.)?|mehr als|über)\s*(\d+)/);
+    if (m) return { min: +m[1], max: null };
+    m = s.match(/(?:bis|max(?:imal|\.)?|höchstens)\s*(\d+)/);
+    if (m) return { min: null, max: +m[1] };
+    m = s.match(/(\d+)/);
+    if (m) return { min: +m[1], max: +m[1] };
+    return { min: null, max: null };
+  }
+
+  const Core = {
+    FORMAT, VERSION, DATA_FILE, IMG_FILE, START_CATS, COLORS, INTENS,
+    slug, uid, emptyState, normGame, normCat, merge, serialize, parse, putGame, delGame, putCat, delCat,
+    games, cats, imageIds, coll, letter, sorted, fold, matches, filterCount, parseRange,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>/* Spielesammlung – Dateien einlesen (TXT, MD, DOCX, PPTX, PDF, Bilder per Texterkennung, XLSX),
+   in einzelne Spiele aufteilen und Felder erkennen. Aufteilen/Erkennen läuft auch in Node (Tests). */
+(function (root) {
+  'use strict';
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const Core = isNode ? require('./core.js') : root.Core;
+  const Zip = isNode ? require('./zip.js') : root.Zip;
+
+  // ---------- Feldbezeichnungen ----------
+  const LABELS = [
+    ['material', /^(material(ien)?|ger[äa]te|ben[öo]tigtes material|materialbedarf)\b/i],
+    ['spieler', /^(spieler(anzahl|zahl)?|anzahl( der)? (spieler(innen)?|teilnehmer(innen)?|personen)|teilnehmer(zahl)?|gruppengr[öo](ß|ss)e|personen(zahl)?)\b/i],
+    ['jg', /^(alter|altersstufe|jahrgangs?stufe|jgst\.?|klassen?(stufe)?|zielgruppe)\b/i],
+    ['dauer', /^(dauer|spieldauer|spielzeit|zeit(bedarf)?)\b/i],
+    ['varianten', /^(varianten?|variationen?|abwandlung(en)?|erweiterung(en)?|weitere m[öo]glichkeiten|differenzierung)\b/i],
+    ['ablauf', /^(ablauf|spielablauf|spielbeschreibung|beschreibung|regeln|spielregeln|spielidee|durchf[üu]hrung|so geht'?s|spielverlauf)\b/i],
+    ['kurz', /^(ziel|spielziel|lernziel|idee|kurzbeschreibung|worum geht'?s)\b/i],
+    ['notizen', /^(hinweis(e)?|sicherheit(shinweise)?|tipps?|achtung|organisation|aufbau|vorbereitung|bemerkung(en)?|anmerkung(en)?)\b/i],
+    ['intens', /^(intensit[äa]t|belastung)\b/i],
+  ];
+  // Zeile ist eine Feldbezeichnung, ggf. mit Inhalt dahinter: „Material: Bälle“ oder nur „Material“
+  function labelOf(line) {
+    const t = line.replace(/^[\s•\-–*#>]+/, '').replace(/\*\*/g, '').trim();
+    for (const [f, re] of LABELS) {
+      const m = re.exec(t);
+      if (!m) continue;
+      const rest = t.slice(m[0].length);
+      if (/^\s*[:\-–]/.test(rest)) return { f: f, rest: rest.replace(/^\s*[:\-–]\s*/, '') };
+      if (!rest.trim()) return { f: f, rest: '' };
+    }
+    return null;
+  }
+
+  // ---------- Aufteilen ----------
+  // paras: [{ t, h (0 = Text, 1–3 = Überschrift), imgs: [{ bytes, mime }] }]
+  function isTitleLike(t) {
+    const s = t.trim();
+    if (!s || s.length > 60) return false;
+    if (/[.,;:!?]$/.test(s) && !/^\d+[.)]\s/.test(s)) return false;
+    if (s.split(/\s+/).length > 8) return false;
+    if (/^[-•*]/.test(s)) return false;
+    return /[A-Za-zÄÖÜäöüß]/.test(s);
+  }
+  function split(paras) {
+    paras = paras.filter((p) => p.t.trim() || (p.imgs && p.imgs.length));
+    const isHead = (p) => p.h > 0 && p.t.trim() && !labelOf(p.t);
+    let heads = paras.map(isHead);
+    if (heads.filter(Boolean).length < 2) {
+      // keine (brauchbaren) Überschriften: kurze Titelzeilen vor längerem Text, oder „1. Name“
+      heads = paras.map((p, i) => {
+        if (labelOf(p.t)) return false;
+        const nx = paras[i + 1];
+        if (/^\s*\d{1,3}\s*[.)]\s+\S/.test(p.t) && isTitleLike(p.t.replace(/^\s*\d{1,3}\s*[.)]\s+/, ''))) return true;
+        const prevBlank = i === 0 || p.blankBefore || (paras[i - 1] && /[.!?:]$/.test(paras[i - 1].t.trim()));
+        return isTitleLike(p.t) && prevBlank && nx && !isHead(nx) && (nx.t.length > p.t.length || labelOf(nx.t));
+      });
+      if (heads.filter(Boolean).length < 2) heads = paras.map((p, i) => i === 0);
+    }
+    const cands = [];
+    let cur = null;
+    paras.forEach((p, i) => {
+      if (heads[i] || !cur) {
+        cur = { name: heads[i] ? cleanTitle(p.t) : '', lines: [], imgs: [] };
+        if (!heads[i]) cur.lines.push(p.t);
+        cands.push(cur);
+      } else cur.lines.push(p.t);
+      if (p.imgs) cur.imgs.push.apply(cur.imgs, p.imgs);
+    });
+    // reine Titel ohne Text (z. B. Dokumentüberschrift) entfernen, wenn danach Spiele kommen
+    cands.forEach((c) => { if (!c.name) c.name = cleanTitle(c.lines.shift() || 'Neues Spiel'); });
+    const out = cands.filter((c) => c.lines.join('').trim() || c.imgs.length || cands.length === 1);
+    out.forEach((c) => { c.game = fields(c.name, c.lines); });
+    return out;
+  }
+  function cleanTitle(t) { return t.replace(/^\s*(spiel\s*)?\d{1,3}\s*[.):]\s*/i, '').replace(/^[#*\s]+|[*\s:]+$/g, '').trim(); }
+
+  // ---------- Felder erkennen ----------
+  function fields(name, lines) {
+    const bucket = { ablauf: [], kurz: [], material: [], spieler: [], jg: [], dauer: [], varianten: [], notizen: [], intens: [] };
+    let field = 'ablauf';
+    for (const raw of lines) {
+      const line = raw.replace(/\s+$/, '');
+      const lb = labelOf(line);
+      if (lb) {
+        field = lb.f;
+        if (lb.rest) bucket[field].push(lb.rest);
+        // einzeilige Angaben: danach zurück zum Ablauf
+        if (lb.rest && ['spieler', 'jg', 'dauer', 'intens', 'kurz'].indexOf(field) >= 0) field = 'ablauf';
+        continue;
+      }
+      bucket[field].push(line);
+    }
+    const j = (k) => bucket[k].join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    const g = { name: name, ablauf: j('ablauf'), kurz: j('kurz'), varianten: j('varianten'), notizen: j('notizen'), material: j('material'), ohneMat: false, kats: [] };
+    if (/^(kein(e|es|s|er)?|ohne|nichts|-|–)(\b|$)/i.test(g.material.trim())) { g.ohneMat = true; g.material = ''; }
+    const sp = Core.parseRange(j('spieler')); g.spMin = sp.min; g.spMax = sp.max;
+    const jgTxt = j('jg');
+    if (jgTxt) {
+      const r = Core.parseRange(jgTxt);
+      const ages = /jahr|alter|j\./i.test(jgTxt) && !/klasse|jgst|jahrgang/i.test(jgTxt);
+      const conv = (v) => v === null ? null : ages ? Math.min(13, Math.max(1, v - 5)) : v;
+      g.jgVon = conv(r.min); g.jgBis = conv(r.max);
+      if (g.jgVon !== null && g.jgVon > 13) g.jgVon = null;
+      if (g.jgBis !== null && g.jgBis > 13) g.jgBis = null;
+    }
+    const d = j('dauer').match(/(\d+)/); g.dauer = d ? +d[1] : null;
+    const it = Core.fold(j('intens'));
+    g.intens = /hoch|stark|intensiv/.test(it) ? 'hoch' : /mittel/.test(it) ? 'mittel' : /niedrig|gering|leicht|ruhig/.test(it) ? 'niedrig' : '';
+    if (!g.kurz) {
+      const first = g.ablauf.replace(/\n+/g, ' ').match(/^(.{20,180}?[.!?])(\s|$)/);
+      g.kurz = first ? first[1] : g.ablauf.length <= 180 ? g.ablauf.replace(/\n+/g, ' ') : '';
+    }
+    return g;
+  }
+
+  // Kategorie-Vorschläge nach Stichwörtern im Namen und Text
+  const KEYS = [
+    ['k-aufwaermen', /aufw[äa]rm|warm.?up/], ['k-fang-und-laufspiele', /fang|f[äa]nger|jagd|jagen|laufspiel|r[äa]uber|verfolg/],
+    ['k-staffeln-und-wettkaempfe', /staffel|wettkampf|wettlauf/], ['k-ruhe-und-abschlussspiele', /ruhe|entspann|abschluss|cool.?down|stille/],
+    ['k-kooperation-und-vertrauen', /kooperat|vertrau|teambuild|gemeinsam l[öo]s/], ['k-koordination-und-reaktion', /reaktion|koordinat|gleichgewicht/],
+    ['k-spiele-mit-grossgeraeten', /kasten|barren|reck|trampolin|weichboden|sprossenwand|langbank|bock/],
+    ['k-rueckschlagspiele', /badminton|tennis|volley|indiaca|rückschlag|ruckschlag/], ['k-wurf-und-zielspiele', /wurf|werf|ziel(spiel|wurf)|treff|abwurf|brennball|v[öo]lkerball/],
+  ];
+  function suggestCats(g, existing) {
+    const t = Core.fold(g.name + ' ' + g.kurz + ' ' + g.ablauf.slice(0, 300));
+    return KEYS.filter(([id, re]) => existing[id] && !existing[id].del && re.test(t)).map(([id]) => id);
+  }
+
+  // ---------- Text aus Dateien ----------
+  function xml(s) { return new DOMParser().parseFromString(s, 'application/xml'); }
+  function byTag(el, ns, local) { return Array.from(el.getElementsByTagNameNS(ns, local)); }
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+  const P = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp' };
+  function relMap(doc, base) {
+    const m = {};
+    if (!doc) return m;
+    for (const r of doc.getElementsByTagName('Relationship')) {
+      let t = r.getAttribute('Target');
+      if (/^\//.test(t)) t = t.slice(1);
+      else { const parts = (base + t).split('/'); const out = []; for (const p of parts) { if (p === '..') out.pop(); else if (p !== '.') out.push(p); } t = out.join('/'); }
+      m[r.getAttribute('Id')] = t;
+    }
+    return m;
+  }
+  async function zipImg(z, path) {
+    const ext = (path.split('.').pop() || '').toLowerCase();
+    if (!MIME[ext]) return null; // EMF/WMF usw. kann der Browser nicht zeigen
+    const b = await z.get(path); return b ? { bytes: b, mime: MIME[ext] } : null;
+  }
+
+  function textParas(text, md) {
+    const out = []; let blank = true;
+    text.replace(/\r\n?/g, '\n').split('\n').forEach((line) => {
+      if (!line.trim()) { blank = true; return; }
+      let h = 0, t = line;
+      if (md) {
+        const m = /^(#{1,6})\s+(.*)$/.exec(line);
+        if (m) { h = Math.min(3, m[1].length); t = m[2]; }
+        else if (/^\s*\*\*[^*]+\*\*\s*$/.test(line) || /^\s*__[^_]+__\s*$/.test(line)) { h = 3; t = line.replace(/[*_]/g, ''); }
+        t = t.replace(/\*\*|__/g, '').replace(/^\s*[-*+]\s+/, '• ');
+      }
+      out.push({ t: t.trim(), h: h, blankBefore: blank }); blank = false;
+    });
+    return out;
+  }
+
+  async function docxParas(u8) {
+    const z = Zip.read(u8);
+    const doc = xml(await z.text('word/document.xml'));
+    const rels = relMap(z.has('word/_rels/document.xml.rels') ? xml(await z.text('word/_rels/document.xml.rels')) : null, 'word/');
+    const headStyles = {};
+    if (z.has('word/styles.xml')) {
+      for (const s of byTag(xml(await z.text('word/styles.xml')), W, 'style')) {
+        const id = s.getAttributeNS(W, 'styleId'); const nm = byTag(s, W, 'name')[0];
+        const name = ((nm && nm.getAttributeNS(W, 'val')) || id || '').toLowerCase();
+        const m = /(heading|überschrift|berschrift)\s*(\d)/.exec(name);
+        if (m) headStyles[id] = Math.min(3, +m[2]);
+        else if (name === 'title' || name === 'titel') headStyles[id] = 1;
+      }
+    }
+    const out = [];
+    for (const p of byTag(doc, W, 'p')) {
+      let t = ''; let boldAll = true, any = false;
+      for (const r of byTag(p, W, 'r')) {
+        const rt = byTag(r, W, 't').map((x) => x.textContent).join('') + (byTag(r, W, 'tab').length ? '\t' : '');
+        if (rt.trim()) { any = true; const b = byTag(r, W, 'b')[0]; if (!b || b.getAttributeNS(W, 'val') === '0' || b.getAttributeNS(W, 'val') === 'false') boldAll = false; }
+        t += rt;
+        if (byTag(r, W, 'br').length) t += '\n';
+      }
+      const ps = byTag(p, W, 'pStyle')[0];
+      let h = ps ? headStyles[ps.getAttributeNS(W, 'val')] || 0 : 0;
+      if (!h && any && boldAll && t.trim().length <= 60) h = 3;
+      const imgs = [];
+      for (const bl of byTag(p, A, 'blip')) { const rid = bl.getAttributeNS(R, 'embed'); if (rid && rels[rid]) { const im = await zipImg(z, rels[rid]); if (im) imgs.push(im); } }
+      const list = byTag(p, W, 'numPr').length ? '• ' : '';
+      t.split('\n').forEach((line, i) => out.push({ t: (i === 0 ? list : '') + line.trim(), h: i === 0 ? h : 0, imgs: i === 0 ? imgs : [] }));
+    }
+    return out;
+  }
+
+  async function pptxParas(u8) {
+    const z = Zip.read(u8);
+    const slides = z.names.filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => +a.match(/(\d+)\.xml/)[1] - +b.match(/(\d+)\.xml/)[1]);
+    const out = [];
+    for (const s of slides) {
+      const doc = xml(await z.text(s));
+      const relPath = s.replace('slides/', 'slides/_rels/') + '.rels';
+      const rels = relMap(z.has(relPath) ? xml(await z.text(relPath)) : null, 'ppt/slides/');
+      let title = ''; const body = [];
+      for (const sp of byTag(doc, P, 'sp')) {
+        const ph = byTag(sp, P, 'ph')[0]; const type = ph ? ph.getAttribute('type') : '';
+        const paras = byTag(sp, A, 'p').map((ap) => byTag(ap, A, 't').map((x) => x.textContent).join('').trim()).filter(Boolean);
+        if (!title && (type === 'title' || type === 'ctrTitle')) title = paras.join(' ');
+        else body.push.apply(body, paras);
+      }
+      if (!title && body.length) title = body.shift();
+      const imgs = [];
+      for (const bl of byTag(doc, A, 'blip')) { const rid = bl.getAttributeNS(R, 'embed'); if (rid && rels[rid]) { const im = await zipImg(z, rels[rid]); if (im) imgs.push(im); } }
+      if (!title && !body.length && !imgs.length) continue;
+      out.push({ t: title || 'Folie ' + s.match(/(\d+)\.xml/)[1], h: 1, imgs: imgs });
+      body.forEach((t) => out.push({ t: t, h: 0 }));
+    }
+    return out;
+  }
+
+  // ---------- Bibliotheken bei Bedarf laden (PC-Einzeldatei: eingebettet; App/Web: lib/) ----------
+  function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Bibliothek fehlt: ' + src)); document.head.appendChild(s); }); }
+  function embeddedText(id) { const el = document.getElementById(id); return el ? el.textContent : null; }
+  let pdfLoading = null;
+  async function pdfjs() {
+    if (root.pdfjsLib) return root.pdfjsLib;
+    pdfLoading = pdfLoading || (async () => {
+      const main = embeddedText('pdf-main');
+      if (main) {
+        await loadScript(URL.createObjectURL(new Blob([main], { type: 'application/javascript' })));
+        root.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([embeddedText('pdf-worker')], { type: 'application/javascript' }));
+      } else {
+        await loadScript('lib/pdf.min.js');
+        root.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.min.js', location.href).href;
+      }
+      return root.pdfjsLib;
+    })();
+    return pdfLoading;
+  }
+  let tessLoading = null, embedUrl = null;
+  const VIRT = 'https://tesseract.invalid';
+  function embeddedWorkerUrl() {
+    if (embedUrl) return embedUrl;
+    const txt = (id) => document.getElementById(id).textContent;
+    const pre = '\n;(function(){var V=' + JSON.stringify(VIRT) + ';var imp=self.importScripts;self.importScripts=function(){var a=[].slice.call(arguments).filter(function(u){return String(u).indexOf(V)!==0});if(a.length)return imp.apply(self,a)};' +
+      'var f=self.fetch;self.fetch=function(u){if(String(u).indexOf(V)===0){var b=atob(self.__DEU.replace(/\\s+/g,""));var d=new Uint8Array(b.length);for(var i=0;i<b.length;i++)d[i]=b.charCodeAt(i);return Promise.resolve(new Response(d,{status:200}))}return f.apply(self,arguments)}})();\n';
+    embedUrl = URL.createObjectURL(new Blob([txt('tt-core'), '\n;self.__DEU=' + JSON.stringify(txt('tt-deu')) + ';', pre, txt('tt-worker')], { type: 'application/javascript' }));
+    return embedUrl;
+  }
+  let worker = null;
+  async function ocrWorker(onStatus) {
+    if (worker) return worker;
+    onStatus && onStatus('Texterkennung wird geladen …');
+    if (document.getElementById('tt-worker')) {
+      if (!root.Tesseract) { const m = embeddedText('tt-main'); await loadScript(URL.createObjectURL(new Blob([m], { type: 'application/javascript' }))); }
+      worker = await root.Tesseract.createWorker('deu', 1, { workerPath: embeddedWorkerUrl(), corePath: VIRT + '/core.js', langPath: VIRT, gzip: true, workerBlobURL: false, cacheMethod: 'none' });
+    } else {
+      if (!root.Tesseract) { tessLoading = tessLoading || loadScript('lib/tesseract.min.js'); await tessLoading; }
+      const base = new URL('lib/', location.href).href;
+      worker = await root.Tesseract.createWorker('deu', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, cacheMethod: 'none', workerBlobURL: false });
+    }
+    return worker;
+  }
+  // Texterkennung → Zeilen mit Höhe (große Schrift = Überschrift)
+  async function ocrCanvas(cv, onStatus) {
+    const w = await ocrWorker(onStatus);
+    const r = await w.recognize(cv);
+    const lines = [];
+    (r.data.blocks || []).forEach((bk) => {
+      (bk.paragraphs || []).forEach((p, pi) => (p.lines || []).forEach((l, li) => lines.push({ t: l.text.trim(), hgt: l.bbox.y1 - l.bbox.y0, blankBefore: li === 0 })));
+    });
+    if (!lines.length) return textParas(r.data.text || '', false);
+    return byHeight(lines);
+  }
+  function byHeight(lines) {
+    const hs = lines.filter((l) => l.t).map((l) => l.hgt).sort((a, b) => a - b);
+    const med = hs[Math.floor(hs.length / 2)] || 1;
+    return lines.filter((l) => l.t).map((l) => ({ t: l.t, h: l.hgt > med * 1.25 && l.t.length <= 60 ? 2 : 0, blankBefore: l.blankBefore }));
+  }
+  async function imageToCanvas(blob, maxSide) {
+    const bmp = await createImageBitmap(blob);
+    const sc = Math.min(1, (maxSide || 2000) / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * sc); cv.height = Math.round(bmp.height * sc);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    if (bmp.close) bmp.close();
+    return cv;
+  }
+
+  async function pdfParas(u8, onStatus) {
+    const lib = await pdfjs();
+    const pdf = await lib.getDocument({ data: u8, isEvalSupported: false }).promise;
+    const out = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      onStatus && onStatus('PDF-Seite ' + i + ' von ' + pdf.numPages + ' …');
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      const items = tc.items.filter((it) => it.str !== undefined);
+      const txt = items.map((it) => it.str).join('');
+      if (txt.replace(/\s/g, '').length < 25) { // eingescannte Seite → Texterkennung
+        const vp = page.getViewport({ scale: 2 });
+        const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+        await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        onStatus && onStatus('Texterkennung Seite ' + i + ' …');
+        const ps = await ocrCanvas(cv, onStatus);
+        if (ps.length) ps[0].blankBefore = true;
+        out.push.apply(out, ps);
+        continue;
+      }
+      // Zeilen bilden (gleiche y-Position), Lücken > 1,5 Zeilen = Absatz
+      const lines = []; let cur = null;
+      items.forEach((it) => {
+        const y = it.transform[5], hgt = Math.abs(it.transform[3]) || it.height || 10;
+        if (!it.str.trim() && !it.hasEOL) return;
+        if (!cur || Math.abs(cur.y - y) > hgt * 0.5) { cur = { y: y, t: '', hgt: hgt, bold: true }; lines.push(cur); }
+        cur.t += it.str; cur.hgt = Math.max(cur.hgt, hgt);
+        if (it.str.trim() && !/bold|black|heavy|semibold/i.test(it.fontName + ' ' + ((tc.styles[it.fontName] || {}).fontFamily || ''))) cur.bold = false;
+      });
+      let prevY = null, prevH = 0;
+      const ls = lines.filter((l) => l.t.trim()).map((l) => {
+        const gap = prevY === null ? 999 : Math.abs(prevY - l.y); const r = { t: l.t.replace(/\s+/g, ' ').trim(), hgt: l.hgt, bold: l.bold, blankBefore: gap > Math.max(prevH, l.hgt) * 1.7 };
+        prevY = l.y; prevH = l.hgt; return r;
+      });
+      const ps = byHeight(ls);
+      ps.forEach((p, k) => { if (!p.h && ls[k].bold && p.t.length <= 60 && !/[.,;]$/.test(p.t)) p.h = 3; });
+      out.push.apply(out, ps);
+    }
+    return out;
+  }
+
+  // Einstieg: Datei → { paras } oder { games } (Excel-Vorlage) oder { json } (eigene Datei)
+  async function readFile(file, onStatus) {
+    const name = file.name || '', ext = (name.split('.').pop() || '').toLowerCase();
+    const u8 = new Uint8Array(await file.arrayBuffer());
+    if (ext === 'json') return { json: new TextDecoder().decode(u8) };
+    if (ext === 'txt' || ext === 'md' || ext === 'markdown' || ext === 'text') return { paras: textParas(new TextDecoder().decode(u8), ext !== 'txt' && ext !== 'text') };
+    if (ext === 'docx') { onStatus && onStatus('Word-Datei wird gelesen …'); return { paras: await docxParas(u8) }; }
+    if (ext === 'pptx') { onStatus && onStatus('PowerPoint wird gelesen …'); return { paras: await pptxParas(u8) }; }
+    if (ext === 'pdf') return { paras: await pdfParas(u8, onStatus) };
+    if (ext === 'xlsx') return { games: await xlsxGames(u8) };
+    if (/^image\//.test(file.type) || MIME[ext] || ext === 'heic') {
+      onStatus && onStatus('Bild wird vorbereitet …');
+      const cv = await imageToCanvas(file, 2200);
+      const ps = await ocrCanvas(cv, onStatus);
+      return { paras: ps, sourceImage: file };
+    }
+    if (ext === 'doc' || ext === 'ppt') throw new Error('Alte Office-Formate (.' + ext + ') bitte zuerst in Word/PowerPoint als .' + ext + 'x speichern.');
+    throw new Error('Dateityp .' + ext + ' wird nicht unterstützt.');
+  }
+
+  // ---------- Excel: Export und Vorlage/Import ----------
+  const COLS = [
+    ['Name', 'name', 28], ['Kurzbeschreibung', 'kurz', 40], ['Ablauf / Regeln', 'ablauf', 60], ['Varianten', 'varianten', 40],
+    ['Material', 'material', 28], ['Ohne Material', 'ohneMat', 10], ['Spieler von', 'spMin', 9], ['Spieler bis', 'spMax', 9],
+    ['Jgst. von', 'jgVon', 8], ['Jgst. bis', 'jgBis', 8], ['Dauer (Min.)', 'dauer', 9], ['Intensität', 'intens', 11],
+    ['Kategorien', 'kats', 30], ['Favorit', 'fav', 8], ['TPT', 'tpt', 6], ['Notizen', 'notizen', 40], ['ID', 'id', 14],
+  ];
+  function xlsxExport(st) {
+    const cats = st.cats;
+    const rows = [COLS.map((c) => c[0])];
+    Core.sorted(Core.games(st)).forEach((g) => rows.push(COLS.map(([, k]) => {
+      const v = g[k];
+      if (k === 'kats') return v.filter((id) => cats[id] && !cats[id].del).map((id) => cats[id].name).join('; ');
+      if (typeof v === 'boolean') return v ? 'ja' : '';
+      return v === null ? '' : v;
+    })));
+    const crow = [['Kategorie', 'Anzahl Spiele']].concat(Core.cats(st).map((c) => [c.name, Core.games(st).filter((g) => g.kats.indexOf(c.id) >= 0).length]));
+    return Zip.xlsxWrite([{ name: 'Spiele', rows: rows, widths: COLS.map((c) => c[2]) }, { name: 'Kategorien', rows: crow, widths: [32, 14] }]);
+  }
+  function xlsxTemplate() {
+    const ex = ['Schwänzchenfangen', 'Alle versuchen, sich gegenseitig die Bänder zu klauen.', 'Jedes Kind steckt ein Parteiband hinten in den Hosenbund …', 'Mit Teams; mit Joker, der Bänder zurückgeben darf', 'Parteibänder', '', 8, 30, 5, 8, 10, 'hoch', 'Fang- und Laufspiele; Aufwärmen', 'ja', 'ja', 'Bänder nicht festknoten', ''];
+    return Zip.xlsxWrite([{ name: 'Spiele', rows: [COLS.map((c) => c[0]), ex], widths: COLS.map((c) => c[2]) }]);
+  }
+  async function xlsxGames(u8) {
+    const sheets = await Zip.xlsxRead(u8, xml);
+    const sh = sheets.find((s) => Core.fold(s.name) === 'spiele') || sheets[0];
+    if (!sh || !sh.rows.length) throw new Error('Die Excel-Datei ist leer.');
+    const norm = (s) => Core.fold(s).replace(/[^a-z0-9]/g, '');
+    const alias = {};
+    COLS.forEach(([h, k]) => { alias[norm(h)] = k; });
+    Object.assign(alias, { titel: 'name', spiel: 'name', beschreibung: 'ablauf', ablauf: 'ablauf', regeln: 'ablauf', spielervon: 'spMin', spielerbis: 'spMax', jgstvon: 'jgVon', jgstbis: 'jgBis', dauer: 'dauer', dauermin: 'dauer', kategorie: 'kats', favoriten: 'fav', ohnematerial: 'ohneMat', spieler: 'spieler', jahrgangsstufe: 'jg', jgst: 'jg' });
+    const head = sh.rows[0].map((h) => alias[norm(h)] || null);
+    if (head.indexOf('name') < 0) throw new Error('In der ersten Zeile fehlt die Spalte „Name“.');
+    const yes = (v) => /^(ja|x|1|true|wahr|yes)$/i.test(String(v).trim());
+    return sh.rows.slice(1).map((r) => {
+      const g = { kats: [] };
+      head.forEach((k, i) => {
+        if (!k) return; const v = r[i] === undefined ? '' : r[i];
+        if (k === 'ohneMat' || k === 'fav' || k === 'tpt') g[k] = yes(v);
+        else if (k === 'kats') g.katNames = String(v).split(/[;,\n]/).map((s) => s.trim()).filter(Boolean);
+        else if (k === 'spieler') { const x = Core.parseRange(v); g.spMin = x.min; g.spMax = x.max; }
+        else if (k === 'jg') { const x = Core.parseRange(v); g.jgVon = x.min; g.jgBis = x.max; }
+        else if (k === 'intens') { const f = Core.fold(v); g.intens = Core.INTENS.find((x) => f.indexOf(x) === 0) || ''; }
+        else if (['spMin', 'spMax', 'jgVon', 'jgBis', 'dauer'].indexOf(k) >= 0) { const n = String(v).trim() === '' ? null : parseInt(v, 10); g[k] = isNaN(n) ? null : n; }
+        else g[k] = typeof v === 'number' ? (['name', 'kurz', 'ablauf', 'varianten', 'material', 'notizen', 'id'].indexOf(k) >= 0 ? String(v) : v) : String(v).trim();
+      });
+      return g;
+    }).filter((g) => g.name);
+  }
+
+  const Importer = { labelOf, split, fields, textParas, suggestCats, readFile, xlsxExport, xlsxTemplate, xlsxGames, imageToCanvas, COLS };
+  if (isNode) module.exports = Importer; else root.Importer = Importer;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>/* Spielesammlung – lokaler Speicher (IndexedDB) und Abgleich mit Speicherorten.
+   Ein Speicherort = zwei Dateien: Spielesammlung.json (Daten) und Spielesammlung-Bilder.zip (Bilder).
+   PC (Edge/Chrome): beliebig viele Ordner (z. B. Google Drive und OneDrive). Android-App: je eine Datei pro Art. */
+(function (root) {
+  'use strict';
+  const Core = root.Core, Zip = root.Zip;
+  const DBN = 'spielesammlung', VER = 1;
+  let dbp = null;
+  function db() {
+    dbp = dbp || new Promise((res, rej) => {
+      const rq = indexedDB.open(DBN, VER);
+      rq.onupgradeneeded = () => { const d = rq.result; d.createObjectStore('kv'); d.createObjectStore('img'); };
+      rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
+    });
+    return dbp;
+  }
+  async function op(store, mode, fn) {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const tx = d.transaction(store, mode), st = tx.objectStore(store); let r;
+      const q = fn(st); if (q) q.onsuccess = () => { r = q.result; };
+      tx.oncomplete = () => res(r); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+    });
+  }
+  const kvGet = (k) => op('kv', 'readonly', (s) => s.get(k));
+  const kvSet = (k, v) => op('kv', 'readwrite', (s) => s.put(v, k));
+  const imgGet = (id) => op('img', 'readonly', (s) => s.get(id));
+  const imgPut = (id, v) => op('img', 'readwrite', (s) => s.put(v, id));
+  const imgKeys = () => op('img', 'readonly', (s) => s.getAllKeys());
+  const imgDel = (id) => op('img', 'readwrite', (s) => s.delete(id));
+
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+  function unb64(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function errText(e) { return (e && (e.message || e.name)) || String(e); }
+
+  // ---------- Speicherorte ----------
+  const AB = () => root.AndroidBridge && root.AndroidBridge.storagePick ? root.AndroidBridge : null;
+  function pcLoc(l) {
+    const file = async (name, create) => { try { return await l.h.getFileHandle(name, { create: !!create }); } catch (e) { if (e && e.name === 'NotFoundError') return null; throw e; } };
+    const rd = async (name) => { const fh = await file(name, false); if (!fh) return null; return new Uint8Array(await (await fh.getFile()).arrayBuffer()); };
+    const wr = async (name, bytes) => { const fh = await file(name, true); const w = await fh.createWritable(); await w.write(bytes); await w.close(); };
+    return {
+      id: l.id, name: () => l.h.name, kind: 'pc',
+      async permitted(ask) {
+        const o = { mode: 'readwrite' };
+        try { if ((await l.h.queryPermission(o)) === 'granted') return true; return ask ? (await l.h.requestPermission(o)) === 'granted' : false; } catch (e) { return false; }
+      },
+      readData: () => rd(Core.DATA_FILE), writeData: (b) => wr(Core.DATA_FILE, b),
+      hasImgs: () => true, readImgs: () => rd(Core.IMG_FILE), writeImgs: (b) => wr(Core.IMG_FILE, b),
+    };
+  }
+  function andLoc() {
+    const A = AB();
+    const rd = (slot) => { if (!A.storageName(slot)) return null; const s = A.storageRead(slot); if (s == null) throw new Error('Datei nicht lesbar'); return s ? unb64(s) : new Uint8Array(0); };
+    const wr = (slot, bytes) => { if (!A.storageWrite(slot, b64(bytes))) throw new Error('Datei konnte nicht gespeichert werden'); };
+    return {
+      id: 'and', kind: 'android', name: () => A.storageName('data') || 'Datendatei',
+      async permitted() { return true; },
+      async readData() { return rd('data'); }, async writeData(b) { wr('data', b); },
+      hasImgs: () => !!A.storageName('img'), async readImgs() { return rd('img'); }, async writeImgs(b) { wr('img', b); },
+    };
+  }
+  const Locs = {
+    kind: () => AB() ? 'android' : typeof root.showDirectoryPicker === 'function' ? 'pc' : 'none',
+    pc: [],
+    async restore() { if (this.kind() === 'pc') this.pc = (await kvGet('locs')) || []; },
+    list() {
+      const k = this.kind();
+      if (k === 'android') return AB().storageName('data') ? [andLoc()] : [];
+      if (k === 'pc') return this.pc.map(pcLoc);
+      return [];
+    },
+    async addFolder() {
+      const h = await root.showDirectoryPicker({ mode: 'readwrite', id: 'spielesammlung' });
+      for (const l of this.pc) if (await l.h.isSameEntry(h)) throw new Error('Dieser Ordner ist schon verbunden.');
+      this.pc.push({ id: 'o' + Date.now().toString(36), h: h }); await kvSet('locs', this.pc);
+    },
+    async remove(id) { this.pc = this.pc.filter((l) => l.id !== id); await kvSet('locs', this.pc); await resetImgLoc(id); },
+    androidPick(slot, create) {
+      return new Promise((res, rej) => {
+        root.spieleStoragePicked = (s, ok, name) => { root.spieleStoragePicked = null; if (ok && slot === 'img') resetImgLoc('and'); ok ? res(name) : rej(new Error('abgebrochen')); };
+        AB().storagePick(slot, !!create, slot === 'data' ? Core.DATA_FILE : Core.IMG_FILE);
+      });
+    },
+    androidName: (slot) => AB() ? AB().storageName(slot) : '',
+    androidForget(slot) { AB().storageForget(slot); if (slot === 'img') resetImgLoc('and'); },
+  };
+
+  // ---------- Zustand ----------
+  let state = null, hooks = null, timer = null, busy = false, again = false, lastStatus = { st: 'off', txt: '' };
+  function status(st, txt) { lastStatus = { st: st, txt: txt || '' }; hooks && hooks.onStatus(st, txt || ''); }
+
+  async function init(h) {
+    hooks = h;
+    const saved = await kvGet('state');
+    state = saved ? Core.parse(saved) : Core.emptyState();
+    if (!saved) await kvSet('state', Core.serialize(state));
+    await Locs.restore();
+    return state;
+  }
+  function get() { return state; }
+  async function commit() { // nach jeder Änderung
+    await kvSet('state', Core.serialize(state));
+    clearTimeout(timer); timer = setTimeout(() => sync(), 1200);
+  }
+  async function replaceWith(st) { state = st; await commit(); }
+
+  // ---------- Bilder ----------
+  // Speicherform: { b: Uint8Array (JPEG), done: [IDs der Speicherorte, deren Bilddatei es schon enthält] }
+  async function addImage(id, bytes) { await imgPut(id, { b: bytes, done: [] }); }
+  async function cachedImage(id) { const x = await imgGet(id); return x ? x.b : null; }
+  // Bild holen: zuerst Gerät, sonst aus der Bilddatei eines Speicherorts (dabei alle Bilder zwischenspeichern)
+  async function loadImage(id) {
+    const c = await cachedImage(id); if (c) return c;
+    for (const l of Locs.list()) {
+      try {
+        if (!l.hasImgs() || !(await l.permitted(false))) continue;
+        const z = await l.readImgs(); if (!z || !z.length) continue;
+        const rd = Zip.read(z);
+        for (const n of rd.names) {
+          const m = /^([^/]+)\.jpg$/.exec(n); if (!m) continue;
+          if (!(await imgGet(m[1]))) await imgPut(m[1], { b: await rd.get(n), done: [l.id] });
+        }
+        const x = await cachedImage(id); if (x) return x;
+      } catch (e) { /* nächster Speicherort */ }
+    }
+    return null;
+  }
+
+  // ---------- Abgleich ----------
+  async function sync(opts) {
+    opts = opts || {};
+    if (!state) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    try { await doSync(!!opts.ask); } catch (e) { status('err', errText(e)); } finally {
+      busy = false;
+      if (again) { again = false; setTimeout(() => sync(), 50); }
+    }
+  }
+  async function doSync(ask) {
+    const locs = Locs.list();
+    if (!locs.length) { status(Locs.kind() === 'none' ? 'na' : 'off'); return; }
+    const avail = [], missing = [], errs = [];
+    for (const l of locs) ((await l.permitted(ask)) ? avail : missing).push(l);
+    if (!avail.length) { status('ask', missing.map((l) => l.name()).join(', ')); return; }
+    status('busy', 'Abgleich …');
+    // 1) Daten: alle lesen, zusammenführen, wo nötig zurückschreiben
+    const reads = [];
+    let merged = state, changedLocal = false;
+    for (const l of avail) {
+      try {
+        const b = await l.readData();
+        const text = b && b.length ? dec.decode(b) : '';
+        if (text.trim()) {
+          let remote;
+          try { remote = Core.parse(text); } catch (e) { errs.push(l.name() + ': ' + errText(e) + ' Datei wird nicht überschrieben.'); continue; }
+          const m = Core.merge(merged, remote); merged = { games: m.games, cats: m.cats };
+        }
+        reads.push({ l: l, text: text });
+      } catch (e) { errs.push(l.name() + ': nicht erreichbar (' + errText(e) + ')'); }
+    }
+    const before = Core.serialize(state), after = Core.serialize(merged);
+    if (after !== before) { state = merged; changedLocal = true; await kvSet('state', after); }
+    for (const r of reads) {
+      if (r.text === after) continue;
+      try { await r.l.writeData(enc.encode(after)); } catch (e) { errs.push(r.l.name() + ': nicht gespeichert (' + errText(e) + ')'); }
+    }
+    if (changedLocal && hooks) hooks.onRemoteChange();
+    // 2) Bilder: nur wenn auf diesem Gerät neue Bilder warten
+    await syncImages(avail, errs);
+    if (missing.length) { status('ask', missing.map((l) => l.name()).join(', ')); return; }
+    if (errs.length) { status('err', errs.join(' · ')); return; }
+    const t = new Date();
+    status('ok', 'abgeglichen ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'));
+  }
+  // Jedes Bild auf dem Gerät merkt sich, in welchen Speicherorten es schon steht (done). Ein Speicherort wird
+  // neu geschrieben, wenn er neu verbunden ist oder ein Bild dort noch fehlt. Bilder anderer Geräte stehen schon dort.
+  async function syncImages(locs, errs) {
+    const wanted = Array.from(Core.imageIds(state)).sort();
+    const init = (await kvGet('imgInit')) || {};
+    const recs = {};
+    for (const k of await imgKeys()) recs[k] = await imgGet(k);
+    for (const k in recs) if (wanted.indexOf(k) < 0) { await imgDel(k); delete recs[k]; } // nicht mehr gebraucht
+    if (wanted.length && locs.some((l) => !l.hasImgs())) errs.push('Bilddatei ist nicht verbunden – neue Bilder bleiben vorerst nur auf diesem Gerät.');
+    const todo = locs.filter((l) => l.hasImgs() && (!init[l.id] || wanted.some((id) => recs[id] && (recs[id].done || []).indexOf(l.id) < 0)));
+    if (!todo.length) return;
+    const zips = {};
+    const readZip = async (l) => { if (!(l.id in zips)) { const z = await l.readImgs(); zips[l.id] = z && z.length ? Zip.read(z) : null; } return zips[l.id]; };
+    const fromAnywhere = async (id) => {
+      if (recs[id]) return recs[id].b;
+      for (const l of locs) {
+        if (!l.hasImgs()) continue;
+        try { const r = await readZip(l); if (r && r.has(id + '.jpg')) { recs[id] = { b: await r.get(id + '.jpg'), done: [l.id] }; await imgPut(id, recs[id]); return recs[id].b; } } catch (e) { /* nächster */ }
+      }
+      return null;
+    };
+    for (const l of todo) {
+      try {
+        const r = await readZip(l);
+        const have = r ? r.names.filter((n) => /\.jpg$/.test(n)).map((n) => n.slice(0, -4)) : [];
+        const files = [];
+        for (const id of wanted) {
+          const b = have.indexOf(id) >= 0 ? await r.get(id + '.jpg') : await fromAnywhere(id);
+          if (b) files.push({ id: id, name: id + '.jpg', data: b });
+        }
+        const same = files.length === have.length && files.every((f) => have.indexOf(f.id) >= 0);
+        if (!same) await l.writeImgs(Zip.write(files));
+        for (const f of files) {
+          const x = recs[f.id];
+          if (x && (x.done || []).indexOf(l.id) < 0) { x.done = (x.done || []).concat([l.id]); await imgPut(f.id, x); }
+        }
+        init[l.id] = true; await kvSet('imgInit', init);
+      } catch (e) { errs.push(l.name() + ' (Bilder): ' + errText(e)); }
+    }
+  }
+  async function resetImgLoc(id) { const init = (await kvGet('imgInit')) || {}; delete init[id]; await kvSet('imgInit', init); }
+
+  // ---------- Sicherung (Export/Import ohne Speicherort) ----------
+  async function exportImagesZip() {
+    const files = [];
+    for (const id of Array.from(Core.imageIds(state)).sort()) { const b = await loadImage(id); if (b) files.push({ name: id + '.jpg', data: b }); }
+    return Zip.write(files);
+  }
+  async function importImagesZip(u8) {
+    const rd = Zip.read(u8); let n = 0;
+    for (const nm of rd.names) { const m = /^([^/]+)\.jpg$/.exec(nm); if (m && !(await imgGet(m[1]))) { await imgPut(m[1], { b: await rd.get(nm), done: [] }); n++; } }
+    clearTimeout(timer); timer = setTimeout(() => sync(), 300);
+    return n;
+  }
+
+  root.Store = { init, get, commit, replaceWith, sync, Locs, addImage, loadImage, cachedImage, exportImagesZip, importImagesZip, status: () => lastStatus };
+})(window);
+</script>
+<script>/* Spielesammlung – Oberfläche */
+(function (root) {
+  'use strict';
+  const Core = root.Core, Store = root.Store, Importer = root.Importer;
+  const APP_VERSION = '0.1';
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const F = { q: '', fav: false, tpt: false, kats: [], n: null, jg: null, dauer: null, intens: '', ohneMat: false, mat: '' };
+  try { Object.assign(F, JSON.parse(localStorage.getItem('spiele-filter') || '{}'), { q: '' }); } catch (e) { /* egal */ }
+  const saveF = () => { try { const c = Object.assign({}, F); delete c.q; localStorage.setItem('spiele-filter', JSON.stringify(c)); } catch (e) { /* egal */ } };
+  const st = () => Store.get();
+  const isAndroid = () => !!(root.AndroidBridge && root.AndroidBridge.storagePick);
+
+  // ---------- kleine Helfer ----------
+  let toastT = null;
+  function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 2600); }
+  function busy(on, txt) {
+    let b = $('.busy');
+    if (!on) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.className = 'busy'; b.innerHTML = '<div class="spin"></div><div class="bt"></div>'; document.body.appendChild(b); }
+    $('.bt', b).textContent = txt || 'Bitte warten …';
+  }
+  function range(a, b, unit) {
+    if (a === undefined) a = null; if (b === undefined) b = null;
+    if (a === null && b === null) return '';
+    if (a !== null && b !== null) return a === b ? a + (unit || '') : a + '–' + b + (unit || '');
+    return a !== null ? 'ab ' + a + (unit || '') : 'bis ' + b + (unit || '');
+  }
+  function catDots(g) { const c = st().cats; return g.kats.filter((id) => c[id] && !c[id].del).map((id) => '<i style="background:' + c[id].color + '" title="' + esc(c[id].name) + '"></i>').join(''); }
+  function download(bytes, name, mime) {
+    if (isAndroid() && root.AndroidBridge.saveFile) {
+      let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      root.AndroidBridge.saveFile(btoa(s), name, mime); return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: mime })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  root.spieleSaved = (ok, name) => toast(ok ? 'Gespeichert: ' + name : 'Nicht gespeichert');
+  function pickFiles(opts) {
+    return new Promise((res) => {
+      const old = $('#fileIn'), inp = old.cloneNode(); old.replaceWith(inp);
+      inp.accept = opts.accept || ''; inp.multiple = !!opts.multiple;
+      if (opts.capture) inp.setAttribute('capture', 'environment'); else inp.removeAttribute('capture');
+      inp.onchange = () => res(Array.from(inp.files || []));
+      inp.click();
+    });
+  }
+  // Bild verkleinern → JPEG
+  async function toJpeg(blob) {
+    const cv = await Importer.imageToCanvas(blob, 1600);
+    const ctx = cv.getContext('2d');
+    const bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
+    const g = bg.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, bg.width, bg.height); g.drawImage(cv, 0, 0); void ctx;
+    const out = await new Promise((r) => bg.toBlob(r, 'image/jpeg', 0.82));
+    return { bytes: new Uint8Array(await out.arrayBuffer()), w: bg.width, h: bg.height };
+  }
+  const urls = new Map();
+  async function imgUrl(id) {
+    if (urls.has(id)) return urls.get(id);
+    const b = await Store.loadImage(id); if (!b) return null;
+    const u = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); urls.set(id, u); return u;
+  }
+  function viewer(src) {
+    const v = document.createElement('div'); v.id = 'viewer';
+    v.innerHTML = '<button class="x">×</button><img alt="">'; $('img', v).src = src;
+    $('img', v).onclick = () => v.classList.toggle('big');
+    $('.x', v).onclick = () => v.remove();
+    document.body.appendChild(v);
+  }
+
+  // ---------- Blätter ----------
+  const stack = [];
+  function sheet(title, html, opts) {
+    opts = opts || {};
+    const s = document.createElement('div'); s.className = 'sheet';
+    s.innerHTML = '<div class="sbody"><div class="shead"><h2>' + title + '</h2>' + (opts.head || '') + '<button class="x" aria-label="Schließen">×</button></div><div class="sc">' + html + '</div></div>';
+    s.addEventListener('click', (e) => { if (e.target === s) close(); });
+    $('.x', s).onclick = () => close();
+    document.body.appendChild(s); document.body.classList.add('noscroll');
+    stack.push({ el: s, onClose: opts.onClose });
+    return s;
+  }
+  function close() {
+    const t = stack.pop(); if (!t) return false;
+    t.el.remove(); if (!stack.length) document.body.classList.remove('noscroll');
+    if (t.onClose) t.onClose();
+    return true;
+  }
+  function closeAll() { while (stack.length) close(); }
+  root.spieleBack = () => { const v = $('#viewer'); if (v) { v.remove(); return true; } return close(); };
+  function confirmBox(text, yes, cb) {
+    const s = sheet('Bitte bestätigen', '<p>' + text + '</p><div class="btnrow"><button class="btn" data-a="no">Abbrechen</button><button class="btn danger" data-a="yes">' + esc(yes) + '</button></div>');
+    $('[data-a=no]', s).onclick = () => close();
+    $('[data-a=yes]', s).onclick = () => { close(); cb(); };
+  }
+
+  // ---------- Liste ----------
+  function renderChips() {
+    const n = Core.filterCount(F);
+    let h = '<button class="qc' + (F.fav ? ' on' : '') + '" data-t="fav">⭐ Favoriten</button>' +
+      '<button class="qc' + (F.tpt ? ' on' : '') + '" data-t="tpt">TPT</button>' +
+      '<button class="qc' + (n ? ' on' : '') + '" data-t="filter">Filter' + (n ? ' (' + n + ')' : ' …') + '</button>';
+    Core.cats(st()).forEach((c) => { h += '<button class="qc' + (F.kats.indexOf(c.id) >= 0 ? ' on' : '') + '" data-k="' + c.id + '"><span class="cd" style="background:' + c.color + '"></span>' + esc(c.name) + '</button>'; });
+    $('#qchips').innerHTML = h;
+  }
+  function render() {
+    renderChips();
+    const all = Core.games(st());
+    const list = Core.sorted(all.filter((g) => Core.matches(g, F)));
+    const active = F.fav || F.tpt || F.kats.length || Core.filterCount(F) || F.q;
+    $('#count').innerHTML = list.length + (active ? ' von ' + all.length : '') + ' Spiel' + (list.length === 1 && !active ? '' : 'e') +
+      (active ? ' · <a href="#" id="resetF">Filter zurücksetzen</a>' : '');
+    let h = '', L = null; const letters = [];
+    list.forEach((g) => {
+      const l = Core.letter(g.name);
+      if (l !== L) { L = l; letters.push(l); h += '<div class="lh" id="L-' + l + '">' + l + '</div>'; }
+      const meta = [];
+      const sp = range(g.spMin, g.spMax); if (sp) meta.push('👥 ' + sp);
+      if (g.dauer !== null) meta.push('⏱ ' + g.dauer + ' Min.');
+      if (g.ohneMat) meta.push('ohne Material'); else if (g.material) meta.push('🧺 ' + esc(g.material.split('\n')[0].slice(0, 40)));
+      const jg = range(g.jgVon, g.jgBis); if (jg) meta.push('Jgst. ' + jg);
+      if (g.bilder.length) meta.push('🖼 ' + g.bilder.length);
+      h += '<div class="g" data-id="' + g.id + '"><div class="b"><div class="n">' + esc(g.name) + '<span class="dots">' + catDots(g) + '</span></div>' +
+        (g.kurz ? '<div class="k">' + esc(g.kurz) + '</div>' : '') + (meta.length ? '<div class="meta">' + meta.map((m) => '<span>' + m + '</span>').join('') + '</div>' : '') +
+        '</div><div class="tog"><button class="tb' + (g.fav ? ' on' : '') + '" data-f="fav" aria-label="Favorit">⭐</button><button class="tb tpt' + (g.tpt ? ' on' : '') + '" data-f="tpt" aria-label="TPT">TPT</button></div></div>';
+    });
+    if (!all.length) h = '<div class="empty"><p><b>Noch keine Spiele.</b></p><p>Tippe auf <b>+</b>, um ein Spiel anzulegen oder Dateien zu importieren.</p>' +
+      (Store.status().st === 'off' ? '<p>Oder verbinde zuerst deine Speicherdatei (oben rechts), wenn du schon Spiele auf einem anderen Gerät hast.</p>' : '') + '</div>';
+    else if (!list.length) h = '<div class="empty">Kein Spiel passt zu Suche und Filter.</div>';
+    $('#list').innerHTML = h;
+    $('#az').innerHTML = list.length > 15 && letters.length > 3 ? letters.map((l) => '<a href="#L-' + l + '">' + l + '</a>').join('') : '';
+  }
+  function toggleFlag(id, f) {
+    const g = st().games[id]; if (!g) return;
+    Core.putGame(st(), Object.assign({}, g, { [f]: !g[f] })); Store.commit(); render();
+    return st().games[id][f];
+  }
+
+  // ---------- Detailansicht ----------
+  function detail(id) {
+    const g = st().games[id]; if (!g || g.del) return;
+    const c = st().cats;
+    const facts = [];
+    const sp = range(g.spMin, g.spMax); if (sp) facts.push(['Spieler', sp]);
+    const jg = range(g.jgVon, g.jgBis); if (jg) facts.push(['Jahrgangsstufe', jg]);
+    if (g.dauer !== null) facts.push(['Dauer', g.dauer + ' Min.']);
+    if (g.intens) facts.push(['Intensität', g.intens]);
+    facts.push(['Material', g.ohneMat ? 'ohne Material' : (g.material || '–')]);
+    const sec = (t, v) => v ? '<div class="dsec"><h3>' + t + '</h3><p>' + esc(v) + '</p></div>' : '';
+    const kat = g.kats.filter((k) => c[k] && !c[k].del).map((k) => '<span class="kc"><i style="background:' + c[k].color + '"></i>' + esc(c[k].name) + '</span>').join('');
+    const s = sheet(esc(g.name),
+      '<div class="dtogs"><button class="dtog f' + (g.fav ? ' on' : '') + '" data-f="fav">⭐ Favorit</button><button class="dtog t' + (g.tpt ? ' on' : '') + '" data-f="tpt">TPT</button></div>' +
+      (kat ? '<div class="chipset" style="margin-top:10px">' + kat + '</div>' : '') +
+      '<div class="facts">' + facts.map((f) => '<div class="fact"><b>' + f[0] + '</b>' + esc(f[1]) + '</div>').join('') + '</div>' +
+      sec('Kurzbeschreibung', g.kurz) + sec('Ablauf / Regeln', g.ablauf) + sec('Varianten', g.varianten) + sec('Notizen', g.notizen) +
+      (g.bilder.length ? '<div class="dsec"><button class="btn" id="showImgs">🖼 Skizzen / Bilder anzeigen (' + g.bilder.length + ')</button><div class="imgs" id="imgBox"></div></div>' : '') +
+      '<div class="btnrow"><button class="btn primary" id="edit">Bearbeiten</button></div>');
+    $$('.dtog', s).forEach((b) => { b.onclick = () => { b.classList.toggle('on', toggleFlag(id, b.dataset.f)); }; });
+    $('#edit', s).onclick = () => { close(); edit(id); };
+    const si = $('#showImgs', s);
+    if (si) si.onclick = async () => {
+      si.disabled = true; si.textContent = 'Bilder werden geladen …';
+      const box = $('#imgBox', s); let missing = 0;
+      for (const b of g.bilder) {
+        const u = await imgUrl(b.id);
+        if (!u) { missing++; continue; }
+        const d = document.createElement('div'); d.className = 'im'; d.innerHTML = '<img alt="">'; $('img', d).src = u; $('img', d).onclick = () => viewer(u); box.appendChild(d);
+      }
+      si.remove();
+      if (missing) box.insertAdjacentHTML('beforeend', '<div class="hint">' + missing + ' Bild(er) noch nicht verfügbar – Speicherdatei verbunden und Internet da?</div>');
+    };
+  }
+
+  // ---------- Bearbeiten / Neu ----------
+  function catChips(sel) { return Core.cats(st()).map((c) => '<button type="button" class="kc' + (sel.indexOf(c.id) >= 0 ? ' sel' : '') + '" data-k="' + c.id + '"><i style="background:' + c.color + '"></i>' + esc(c.name) + '</button>').join('') + '<button type="button" class="kc" data-new="1">＋ neue Kategorie</button>'; }
+  function bindCatChips(box, sel) {
+    box.onclick = (e) => {
+      const b = e.target.closest('.kc'); if (!b) return;
+      if (b.dataset.new) {
+        const name = prompt('Name der neuen Kategorie:'); if (!name || !name.trim()) return;
+        const c = newCat(name.trim()); sel.push(c.id); box.innerHTML = catChips(sel); return;
+      }
+      const k = b.dataset.k, i = sel.indexOf(k);
+      if (i >= 0) sel.splice(i, 1); else sel.push(k);
+      b.classList.toggle('sel', i < 0);
+    };
+  }
+  function newCat(name) {
+    const ex = Core.cats(st()).find((c) => Core.fold(c.name) === Core.fold(name)); if (ex) return ex;
+    const used = Core.cats(st()).map((c) => c.color);
+    const color = Core.COLORS.find((x) => used.indexOf(x) < 0) || Core.COLORS[Core.cats(st()).length % Core.COLORS.length];
+    const o = Core.cats(st()).reduce((m, c) => Math.max(m, c.o), -1) + 1;
+    const c = Core.putCat(st(), { id: Core.uid('k'), name: name, color: color, o: o }); Store.commit(); return c;
+  }
+  function edit(id, preset) {
+    const old = id ? st().games[id] : null;
+    const g = Object.assign({ name: '', kurz: '', ablauf: '', varianten: '', material: '', ohneMat: false, spMin: null, spMax: null, jgVon: null, jgBis: null, dauer: null, intens: '', kats: [], fav: false, tpt: false, notizen: '', bilder: [] }, old || {}, preset || {});
+    const sel = g.kats.slice(), bilder = g.bilder.slice(), fresh = {};
+    let intens = g.intens;
+    const v = (x) => x === null || x === undefined ? '' : esc(x);
+    const s = sheet(old ? 'Spiel bearbeiten' : 'Neues Spiel',
+      '<label>Name *</label><input id="e-name" value="' + v(g.name) + '">' +
+      '<div class="dtogs"><button type="button" class="dtog f' + (g.fav ? ' on' : '') + '" data-f="fav">⭐ Favorit</button><button type="button" class="dtog t' + (g.tpt ? ' on' : '') + '" data-f="tpt">TPT</button></div>' +
+      '<label>Kurzbeschreibung</label><textarea id="e-kurz" rows="2">' + v(g.kurz) + '</textarea>' +
+      '<label>Ablauf / Regeln</label><textarea id="e-ablauf" rows="7">' + v(g.ablauf) + '</textarea>' +
+      '<label>Varianten</label><textarea id="e-varianten" rows="3">' + v(g.varianten) + '</textarea>' +
+      '<label>Material</label><input id="e-material" value="' + v(g.material) + '"' + (g.ohneMat ? ' disabled' : '') + '>' +
+      '<label style="font-weight:400;color:var(--ink)"><input type="checkbox" id="e-ohne"' + (g.ohneMat ? ' checked' : '') + '>ohne Material</label>' +
+      '<div class="two"><div><label>Spieler</label><div class="range"><input id="e-spMin" type="number" inputmode="numeric" min="1" placeholder="von" value="' + v(g.spMin) + '"><span>–</span><input id="e-spMax" type="number" inputmode="numeric" min="1" placeholder="bis" value="' + v(g.spMax) + '"></div></div>' +
+      '<div><label>Jahrgangsstufe</label><div class="range"><input id="e-jgVon" type="number" inputmode="numeric" min="1" max="13" placeholder="von" value="' + v(g.jgVon) + '"><span>–</span><input id="e-jgBis" type="number" inputmode="numeric" min="1" max="13" placeholder="bis" value="' + v(g.jgBis) + '"></div></div></div>' +
+      '<div class="two"><div><label>Dauer (Min.)</label><input id="e-dauer" type="number" inputmode="numeric" min="1" value="' + v(g.dauer) + '"></div>' +
+      '<div><label>Intensität</label><div class="seg" id="e-int">' + ['', 'niedrig', 'mittel', 'hoch'].map((x) => '<button type="button" data-v="' + x + '"' + (x === intens ? ' class="sel"' : '') + '>' + (x || '–') + '</button>').join('') + '</div></div></div>' +
+      '<label>Kategorien</label><div class="chipset" id="e-kats">' + catChips(sel) + '</div>' +
+      '<label>Notizen</label><textarea id="e-notizen" rows="3" placeholder="z. B. Sicherheitshinweise, was gut lief …">' + v(g.notizen) + '</textarea>' +
+      '<label>Skizzen / Bilder</label><div class="imgs" id="e-imgs"></div>' +
+      '<div class="btnrow"><button type="button" class="btn" id="e-cam">📷 Foto aufnehmen</button><button type="button" class="btn" id="e-pick">🖼 Bild wählen</button></div>' +
+      '<div class="btnrow"><button class="btn" id="e-cancel">Abbrechen</button><button class="btn primary" id="e-save">Speichern</button></div>' +
+      (old ? '<div class="btnrow"><button class="btn danger" id="e-del">Spiel löschen</button></div>' : ''));
+    const flags = { fav: g.fav, tpt: g.tpt };
+    $$('.dtog', s).forEach((b) => { b.onclick = () => { flags[b.dataset.f] = !flags[b.dataset.f]; b.classList.toggle('on', flags[b.dataset.f]); }; });
+    $('#e-ohne', s).onchange = (e) => { $('#e-material', s).disabled = e.target.checked; };
+    $('#e-int', s).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; intens = b.dataset.v; $$('#e-int button', s).forEach((x) => x.classList.toggle('sel', x === b)); };
+    bindCatChips($('#e-kats', s), sel);
+    const box = $('#e-imgs', s);
+    function drawImgs() {
+      box.innerHTML = bilder.length ? '' : '<div class="hint">Noch keine Bilder.</div>';
+      bilder.forEach((b, i) => {
+        const d = document.createElement('div'); d.className = 'im'; d.textContent = 'lädt …';
+        box.appendChild(d);
+        const show = (u) => { d.innerHTML = '<img alt=""><button type="button" class="del" aria-label="Entfernen">×</button>'; $('img', d).src = u; $('img', d).onclick = () => viewer(u); $('.del', d).onclick = () => { bilder.splice(i, 1); drawImgs(); }; };
+        if (fresh[b.id]) show(fresh[b.id].url);
+        else imgUrl(b.id).then((u) => u ? show(u) : (d.innerHTML = 'nicht verfügbar<button type="button" class="del">×</button>', $('.del', d).onclick = () => { bilder.splice(i, 1); drawImgs(); }));
+      });
+    }
+    drawImgs();
+    const addImgs = async (files) => {
+      for (const f of files) {
+        try {
+          busy(true, 'Bild wird verkleinert …');
+          const j = await toJpeg(f), iid = Core.uid('b');
+          fresh[iid] = { bytes: j.bytes, url: URL.createObjectURL(new Blob([j.bytes], { type: 'image/jpeg' })) };
+          bilder.push({ id: iid, w: j.w, h: j.h });
+        } catch (e) { toast('Bild konnte nicht gelesen werden.'); } finally { busy(false); }
+      }
+      drawImgs();
+    };
+    $('#e-cam', s).onclick = async () => addImgs(await pickFiles({ accept: 'image/*', capture: true }));
+    $('#e-pick', s).onclick = async () => addImgs(await pickFiles({ accept: 'image/*', multiple: true }));
+    $('#e-cancel', s).onclick = () => close();
+    if (old) $('#e-del', s).onclick = () => confirmBox('„' + esc(old.name) + '“ wirklich löschen?', 'Löschen', () => { Core.delGame(st(), id); Store.commit(); close(); render(); toast('Gelöscht'); });
+    $('#e-save', s).onclick = async () => {
+      const name = $('#e-name', s).value.trim();
+      if (!name) { toast('Bitte einen Namen eingeben.'); $('#e-name', s).focus(); return; }
+      const nv = (k) => { const x = $('#e-' + k, s).value; return x === '' ? null : Number(x); };
+      const ng = {
+        id: id || Core.uid('s'), name: name, kurz: $('#e-kurz', s).value, ablauf: $('#e-ablauf', s).value, varianten: $('#e-varianten', s).value,
+        material: $('#e-ohne', s).checked ? '' : $('#e-material', s).value, ohneMat: $('#e-ohne', s).checked,
+        spMin: nv('spMin'), spMax: nv('spMax'), jgVon: nv('jgVon'), jgBis: nv('jgBis'), dauer: nv('dauer'), intens: intens,
+        kats: sel, fav: flags.fav, tpt: flags.tpt, notizen: $('#e-notizen', s).value, bilder: bilder,
+      };
+      if (ng.spMin !== null && ng.spMax !== null && ng.spMin > ng.spMax) { const t = ng.spMin; ng.spMin = ng.spMax; ng.spMax = t; }
+      if (ng.jgVon !== null && ng.jgBis !== null && ng.jgVon > ng.jgBis) { const t = ng.jgVon; ng.jgVon = ng.jgBis; ng.jgBis = t; }
+      for (const b of bilder) if (fresh[b.id]) { await Store.addImage(b.id, fresh[b.id].bytes); urls.set(b.id, fresh[b.id].url); }
+      Core.putGame(st(), ng); await Store.commit(); close(); render();
+      toast('Gespeichert');
+    };
+    if (!old) $('#e-name', s).focus();
+  }
+
+  // ---------- Filter ----------
+  function filterSheet() {
+    const s = sheet('Filter',
+      '<label>Gruppengröße (Anzahl Kinder)</label><input id="f-n" type="number" inputmode="numeric" min="1" placeholder="z. B. 27" value="' + (F.n || '') + '">' +
+      '<div class="two"><div><label>Jahrgangsstufe</label><select id="f-jg"><option value="">alle</option>' + [5, 6, 7, 8, 9, 10, 11, 12, 13].map((j) => '<option' + (F.jg === j ? ' selected' : '') + '>' + j + '</option>').join('') + '</select></div>' +
+      '<div><label>Dauer höchstens (Min.)</label><input id="f-dauer" type="number" inputmode="numeric" min="1" value="' + (F.dauer || '') + '"></div></div>' +
+      '<label>Intensität</label><div class="seg" id="f-int">' + ['', 'niedrig', 'mittel', 'hoch'].map((x) => '<button data-v="' + x + '"' + (x === F.intens ? ' class="sel"' : '') + '>' + (x || 'egal') + '</button>').join('') + '</div>' +
+      '<label>Material</label><label style="font-weight:400;color:var(--ink);margin-top:0"><input type="checkbox" id="f-ohne"' + (F.ohneMat ? ' checked' : '') + '>nur Spiele ohne Material</label>' +
+      '<input id="f-mat" placeholder="Material enthält … (z. B. Ball, Matte)" value="' + esc(F.mat || '') + '"' + (F.ohneMat ? ' disabled' : '') + '>' +
+      '<label>Kategorien</label><div class="chipset" id="f-kats">' + Core.cats(st()).map((c) => '<button class="kc' + (F.kats.indexOf(c.id) >= 0 ? ' sel' : '') + '" data-k="' + c.id + '"><i style="background:' + c.color + '"></i>' + esc(c.name) + '</button>').join('') + '</div>' +
+      '<p class="hint">Mehrere Kategorien: Es werden Spiele gezeigt, die in mindestens einer davon sind.</p>' +
+      '<div class="btnrow"><button class="btn" id="f-reset">Zurücksetzen</button><button class="btn primary" id="f-ok">Anzeigen</button></div>');
+    let intens = F.intens; const kats = F.kats.slice();
+    $('#f-int', s).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; intens = b.dataset.v; $$('#f-int button', s).forEach((x) => x.classList.toggle('sel', x === b)); };
+    $('#f-ohne', s).onchange = (e) => { $('#f-mat', s).disabled = e.target.checked; };
+    $('#f-kats', s).onclick = (e) => { const b = e.target.closest('.kc'); if (!b) return; const i = kats.indexOf(b.dataset.k); if (i >= 0) kats.splice(i, 1); else kats.push(b.dataset.k); b.classList.toggle('sel', i < 0); };
+    $('#f-reset', s).onclick = () => { Object.assign(F, { kats: [], n: null, jg: null, dauer: null, intens: '', ohneMat: false, mat: '' }); saveF(); close(); render(); };
+    $('#f-ok', s).onclick = () => {
+      const n = (x) => x === '' ? null : Math.max(1, Math.round(+x)) || null;
+      Object.assign(F, { n: n($('#f-n', s).value), jg: n($('#f-jg', s).value), dauer: n($('#f-dauer', s).value), intens: intens, ohneMat: $('#f-ohne', s).checked, mat: $('#f-ohne', s).checked ? '' : $('#f-mat', s).value.trim(), kats: kats });
+      saveF(); close(); render();
+    };
+  }
+
+  // ---------- Kategorien verwalten ----------
+  function katSheet() {
+    const s = sheet('Kategorien', '<div id="kl"></div><div class="btnrow"><button class="btn primary" id="k-add">＋ Kategorie hinzufügen</button></div><p class="hint">Löschen entfernt nur die Kategorie, die Spiele bleiben erhalten.</p>', { onClose: render });
+    const draw = () => {
+      const list = Core.cats(st()), gs = Core.games(st());
+      $('#kl', s).innerHTML = list.map((c, i) => '<div class="katrow" data-id="' + c.id + '"><button class="sw" style="background:' + c.color + '" data-a="color" aria-label="Farbe"></button>' +
+        '<input type="text" value="' + esc(c.name) + '"><span class="cnt">' + gs.filter((g) => g.kats.indexOf(c.id) >= 0).length + '</span>' +
+        '<button class="btn small" data-a="up"' + (i ? '' : ' disabled') + '>↑</button><button class="btn small danger" data-a="del">✕</button></div><div class="palette hidden" data-p="' + c.id + '"></div>').join('');
+    };
+    draw();
+    $('#kl', s).addEventListener('change', (e) => {
+      const r = e.target.closest('.katrow'); if (!r || e.target.type !== 'text') return;
+      const c = st().cats[r.dataset.id], nm = e.target.value.trim();
+      if (nm && nm !== c.name) { Core.putCat(st(), Object.assign({}, c, { name: nm })); Store.commit(); }
+    });
+    $('#kl', s).addEventListener('click', (e) => {
+      const pb = e.target.closest('.palette button');
+      if (pb) { const id = pb.parentNode.dataset.p; Core.putCat(st(), Object.assign({}, st().cats[id], { color: pb.dataset.c })); Store.commit(); draw(); return; }
+      const b = e.target.closest('button'); if (!b) return;
+      const r = b.closest('.katrow'); if (!r) return;
+      const id = r.dataset.id, c = st().cats[id];
+      if (b.dataset.a === 'color') { const p = $('[data-p="' + id + '"]', s); p.innerHTML = Core.COLORS.map((x) => '<button style="background:' + x + '" data-c="' + x + '"></button>').join(''); p.classList.toggle('hidden'); }
+      if (b.dataset.a === 'del') confirmBox('Kategorie „' + esc(c.name) + '“ löschen? Die Spiele bleiben erhalten.', 'Löschen', () => { Core.delCat(st(), id); F.kats = F.kats.filter((k) => k !== id); saveF(); Store.commit(); draw(); });
+      if (b.dataset.a === 'up') {
+        const list = Core.cats(st()), i = list.findIndex((x) => x.id === id);
+        if (i > 0) { list.forEach((x, k) => { const o = k === i ? i - 1 : k === i - 1 ? i : k; if (x.o !== o) Core.putCat(st(), Object.assign({}, x, { o: o })); }); Store.commit(); draw(); }
+      }
+    });
+    $('#k-add', s).onclick = () => { const nm = prompt('Name der neuen Kategorie:'); if (nm && nm.trim()) { newCat(nm.trim()); draw(); } };
+  }
+
+  // ---------- Speicherorte ----------
+  function locSheet() {
+    const k = Store.Locs.kind();
+    let html = '';
+    if (k === 'android') {
+      const dn = Store.Locs.androidName('data'), im = Store.Locs.androidName('img');
+      html = '<p class="hint">Lege beide Dateien in denselben Ordner auf Google Drive. Am PC wählst du später einfach diesen Ordner.</p>' +
+        '<div class="loc"><div><b>Datendatei</b><br><span class="hint">' + (dn ? '✓ ' + esc(dn) : 'nicht verbunden') + '</span></div></div>' +
+        '<div class="btnrow"><button class="btn" data-a="pick-data">Vorhandene wählen</button><button class="btn" data-a="new-data">Neu anlegen</button></div>' +
+        '<div class="loc"><div><b>Bilddatei</b><br><span class="hint">' + (im ? '✓ ' + esc(im) : 'nicht verbunden') + '</span></div></div>' +
+        '<div class="btnrow"><button class="btn" data-a="pick-img">Vorhandene wählen</button><button class="btn" data-a="new-img">Neu anlegen</button></div>' +
+        (dn || im ? '<div class="btnrow"><button class="btn danger" data-a="forget">Verbindung trennen</button></div>' : '') +
+        '<div class="box">Dateinamen: <b>' + Core.DATA_FILE + '</b> und <b>' + Core.IMG_FILE + '</b>. „Neu anlegen“ nur beim allerersten Gerät, danach immer „Vorhandene wählen“.</div>';
+    } else if (k === 'pc') {
+      const locs = Store.Locs.pc;
+      html = '<p class="hint">Wähle einen <b>Ordner</b>, z. B. in Google Drive für den PC oder OneDrive. Die App legt dort ' + Core.DATA_FILE + ' und ' + Core.IMG_FILE + ' an oder liest sie ein. Mehrere Ordner werden gegenseitig ergänzt.</p>' +
+        (locs.length ? locs.map((l) => '<div class="loc"><div>📁 <b>' + esc(l.h.name) + '</b></div><button class="btn small danger" data-rm="' + l.id + '">Trennen</button></div>').join('') : '<div class="box warn">Noch kein Ordner verbunden. Die Spiele liegen bisher nur in diesem Browser.</div>') +
+        '<div class="btnrow"><button class="btn primary" data-a="add">📁 Ordner hinzufügen</button></div>';
+    } else {
+      html = '<div class="box warn">Dieser Browser kann keine Dateien dauerhaft verbinden. Bitte am PC Edge oder Chrome verwenden. Hier geht nur Sicherung speichern/einlesen über das Menü.</div>';
+    }
+    const st0 = Store.status();
+    html += '<p class="hint">Stand: ' + esc(st0.txt || st0.st) + '</p><div class="btnrow"><button class="btn" data-a="sync">Jetzt abgleichen</button></div>';
+    const s = sheet('Speicherort (Abgleich)', html);
+    s.addEventListener('click', async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const a = b.dataset.a;
+      try {
+        if (a === 'add') { await Store.Locs.addFolder(); close(); await Store.sync({ ask: true }); locSheet(); }
+        else if (b.dataset.rm) { await Store.Locs.remove(b.dataset.rm); close(); locSheet(); Store.sync(); }
+        else if (a && /^(pick|new)-(data|img)$/.test(a)) {
+          const [m, slot] = a.split('-');
+          await Store.Locs.androidPick(slot, m === 'new'); close(); await Store.sync(); locSheet();
+        } else if (a === 'forget') { confirmBox('Verbindung zu beiden Dateien trennen? Die Spiele bleiben auf dem Handy.', 'Trennen', () => { Store.Locs.androidForget('data'); Store.Locs.androidForget('img'); closeAll(); Store.sync(); }); }
+        else if (a === 'sync') { await Store.sync({ ask: true }); toast(Store.status().txt || 'fertig'); }
+      } catch (err) { if (!/abort|abgebrochen/i.test(String(err && (err.name + err.message)))) toast(String(err.message || err)); }
+    });
+  }
+
+  // ---------- Menü ----------
+  function menu() {
+    const s = sheet('Menü', '<div class="menu">' +
+      '<button class="btn" data-a="new">＋ Neues Spiel</button>' +
+      '<button class="btn" data-a="import">📥 Dateien importieren (PDF, Word, PowerPoint, Text, Foto, Excel)</button>' +
+      '<button class="btn" data-a="kat">🏷 Kategorien verwalten</button>' +
+      '<button class="btn" data-a="loc">☁️ Speicherort (Google Drive / OneDrive)</button>' +
+      '<button class="btn" data-a="xlsx">📊 Als Excel exportieren</button>' +
+      '<button class="btn" data-a="tpl">📄 Excel-Vorlage für den Import</button>' +
+      '<button class="btn" data-a="backup">💾 Sicherung speichern (JSON + Bilder-ZIP)</button>' +
+      '<button class="btn" data-a="restore">♻️ Sicherung einlesen (JSON oder Bilder-ZIP)</button>' +
+      '</div><p class="hint">Spielesammlung ' + APP_VERSION + ' · ' + Core.games(st()).length + ' Spiele · ' + Core.cats(st()).length + ' Kategorien</p>');
+    s.addEventListener('click', async (e) => {
+      const b = e.target.closest('button[data-a]'); if (!b) return;
+      const a = b.dataset.a; close();
+      const d = new Date(), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      if (a === 'new') edit(null);
+      if (a === 'import') importFlow();
+      if (a === 'kat') katSheet();
+      if (a === 'loc') locSheet();
+      if (a === 'xlsx') download(Importer.xlsxExport(st()), 'Spielesammlung_' + ds + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (a === 'tpl') download(Importer.xlsxTemplate(), 'Spielesammlung_Importvorlage.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (a === 'backup') {
+        download(new TextEncoder().encode(Core.serialize(st())), 'Spielesammlung_Sicherung_' + ds + '.json', 'application/json');
+        if (Core.imageIds(st()).size) {
+          busy(true, 'Bilder werden gesammelt …');
+          try { const z = await Store.exportImagesZip(); setTimeout(() => download(z, 'Spielesammlung-Bilder_Sicherung_' + ds + '.zip', 'application/zip'), isAndroid() ? 2500 : 600); } finally { busy(false); }
+        }
+      }
+      if (a === 'restore') {
+        const fs = await pickFiles({ accept: '.json,.zip,application/json,application/zip', multiple: true });
+        for (const f of fs) {
+          try {
+            if (/\.zip$/i.test(f.name)) { const n = await Store.importImagesZip(new Uint8Array(await f.arrayBuffer())); toast(n + ' Bilder eingelesen'); }
+            else await mergeJson(await f.text());
+          } catch (err) { toast(err.message || String(err), 4000); }
+        }
+      }
+    });
+  }
+  async function mergeJson(text) {
+    const other = Core.parse(text);
+    const m = Core.merge(st(), other);
+    const before = Core.games(st()).length;
+    await Store.replaceWith({ games: m.games, cats: m.cats });
+    render(); toast('Eingelesen: ' + (Core.games(st()).length - before) + ' neue Spiele, Änderungen übernommen', 3500);
+  }
+
+  // ---------- Import ----------
+  async function importFlow() {
+    const files = await pickFiles({ accept: '.pdf,.docx,.pptx,.txt,.md,.xlsx,.json,image/*', multiple: true });
+    if (!files.length) return;
+    const cands = [];
+    for (const f of files) {
+      try {
+        busy(true, f.name + ' wird gelesen …');
+        const r = await Importer.readFile(f, (t) => busy(true, f.name + ': ' + t));
+        if (r.json) { busy(false); await mergeJson(r.json); continue; }
+        if (r.games) {
+          r.games.forEach((g) => {
+            const kats = (g.katNames || []).map((nm) => (Core.cats(st()).find((c) => Core.fold(c.name) === Core.fold(nm)) || { newName: nm }));
+            cands.push({ name: g.name, game: g, lines: [g.ablauf || ''], imgs: [], katRefs: kats, file: f.name, xlsx: true });
+          });
+          continue;
+        }
+        const parts = Importer.split(r.paras);
+        parts.forEach((c) => { c.file = f.name; });
+        if (r.sourceImage && parts.length) parts[0].imgs.push({ blob: r.sourceImage, src: true });
+        cands.push.apply(cands, parts);
+      } catch (e) { toast(f.name + ': ' + (e.message || e), 5000); } finally { busy(false); }
+    }
+    if (cands.length) preview(cands);
+  }
+  function preview(cands) {
+    const existing = new Set(Core.games(st()).map((g) => Core.fold(g.name)));
+    cands.forEach((c) => {
+      c.byId = !!(c.game.id && st().games[c.game.id] && !st().games[c.game.id].del);
+      c.dup = c.byId || existing.has(Core.fold(c.name)); c.on = c.byId || !c.dup;
+      c.sug = c.xlsx ? [] : Importer.suggestCats(c.game, st().cats); c.sugAll = c.sug.slice();
+      c.imgs.forEach((im) => { im.on = !im.src; im.url = URL.createObjectURL(im.blob || new Blob([im.bytes], { type: im.mime })); });
+    });
+    const all = [];
+    const s = sheet('Import prüfen',
+      '<p class="hint">Prüfe die erkannten Spiele. Namen kannst du hier ändern, alles andere später über „Bearbeiten“. Falsch getrennte Teile mit „↑ verbinden“ zusammenfügen.</p>' +
+      '<details class="dsec"><summary class="hint">Allen übernommenen Spielen eine Kategorie zuordnen (optional)</summary><div class="chipset" id="i-kats"></div></details>' +
+      '<div id="i-list"></div><div class="btnrow"><button class="btn" id="i-one">Alles als ein Spiel</button></div>' +
+      '<div class="btnrow"><button class="btn" id="i-cancel">Abbrechen</button><button class="btn primary" id="i-ok"></button></div>');
+    const ik = $('#i-kats', s); ik.innerHTML = catChips(all); bindCatChips(ik, all);
+    const draw = () => {
+      $('#i-list', s).innerHTML = cands.map((c, i) => {
+        const g = c.game, found = [];
+        if (g.material) found.push('Material: ' + esc(g.material.slice(0, 50))); if (g.ohneMat) found.push('ohne Material');
+        const sp = range(g.spMin, g.spMax); if (sp) found.push('Spieler: ' + sp);
+        const jg = range(g.jgVon, g.jgBis); if (jg) found.push('Jgst.: ' + jg);
+        if (g.dauer) found.push('Dauer: ' + g.dauer + ' Min.'); if (g.varianten) found.push('Varianten ✓'); if (g.notizen) found.push('Notizen ✓');
+        if (c.katRefs && c.katRefs.length) found.push('Kategorien: ' + esc(c.katRefs.map((k) => k.name || k.newName + ' (neu)').join(', ')));
+        const body = c.xlsx ? [g.kurz, g.ablauf].filter(Boolean).join('\n\n') : c.lines.join('\n').trim();
+        return '<div class="cand' + (c.on ? '' : ' off') + '" data-i="' + i + '"><div class="ch"><input type="checkbox" data-a="on"' + (c.on ? ' checked' : '') + '><input type="text" value="' + esc(c.name) + '">' +
+          (i ? '<button class="btn small" data-a="join" title="Mit dem vorherigen Spiel verbinden">↑ verbinden</button>' : '') + '</div>' +
+          (c.dup ? '<div class="dup">' + (c.byId ? 'Vorhandenes Spiel wird aktualisiert' : 'Ein Spiel mit diesem Namen gibt es schon') + '</div>' : '') +
+          (found.length ? '<div class="found">' + found.join(' · ') + '</div>' : '') +
+          (c.sugAll.length ? '<div class="chipset" style="margin-top:6px">' + c.sugAll.filter((k) => st().cats[k]).map((k) => '<button class="kc' + (c.sug.indexOf(k) >= 0 ? ' sel' : '') + '" data-sug="' + k + '" title="Vorschlag – antippen zum Abwählen"><i style="background:' + st().cats[k].color + '"></i>' + esc(st().cats[k].name) + '</button>').join('') + '</div>' : '') +
+          '<details><summary>Text ansehen (' + c.file + ')</summary><pre>' + esc(body || '(kein Text)') + '</pre></details>' +
+          (c.imgs.length ? '<div class="cimgs">' + c.imgs.map((im, k) => '<label><img src="' + im.url + '" alt=""><span><input type="checkbox" data-img="' + k + '"' + (im.on ? ' checked' : '') + '>' + (im.src ? 'Scan anhängen' : 'anhängen') + '</span></label>').join('') + '</div>' : '') +
+          '</div>';
+      }).join('');
+      const n = cands.filter((c) => c.on).length;
+      $('#i-ok', s).textContent = n + ' Spiel' + (n === 1 ? '' : 'e') + ' übernehmen'; $('#i-ok', s).disabled = !n;
+    };
+    draw();
+    $('#i-list', s).addEventListener('change', (e) => {
+      const el = e.target.closest('.cand'); if (!el) return; const c = cands[+el.dataset.i];
+      if (e.target.dataset.a === 'on') { c.on = e.target.checked; el.classList.toggle('off', !c.on); const n = cands.filter((x) => x.on).length; $('#i-ok', s).textContent = n + ' Spiel' + (n === 1 ? '' : 'e') + ' übernehmen'; $('#i-ok', s).disabled = !n; }
+      else if (e.target.dataset.img !== undefined) c.imgs[+e.target.dataset.img].on = e.target.checked;
+      else if (e.target.type === 'text') c.name = e.target.value.trim() || c.name;
+    });
+    $('#i-list', s).addEventListener('click', (e) => {
+      const sb = e.target.closest('[data-sug]');
+      if (sb) { const c = cands[+sb.closest('.cand').dataset.i], k = sb.dataset.sug, i = c.sug.indexOf(k); if (i >= 0) c.sug.splice(i, 1); else c.sug.push(k); sb.classList.toggle('sel', i < 0); return; }
+      const b = e.target.closest('[data-a=join]'); if (!b) return;
+      const i = +b.closest('.cand').dataset.i, prev = cands[i - 1], c = cands[i];
+      prev.lines = prev.lines.concat([c.name], c.lines); prev.imgs = prev.imgs.concat(c.imgs);
+      prev.game = Importer.fields(prev.name, prev.lines); prev.sug = Importer.suggestCats(prev.game, st().cats); prev.sugAll = prev.sug.slice();
+      cands.splice(i, 1); draw();
+    });
+    $('#i-one', s).onclick = () => {
+      const first = cands[0];
+      const lines = []; cands.forEach((c, i) => { if (i) lines.push(c.name); lines.push.apply(lines, c.lines); });
+      const imgs = [].concat.apply([], cands.map((c) => c.imgs));
+      cands.splice(0, cands.length, Object.assign(first, { lines: lines, imgs: imgs, on: true, game: Importer.fields(first.name, lines) }));
+      first.sug = Importer.suggestCats(first.game, st().cats); first.sugAll = first.sug.slice(); draw();
+    };
+    $('#i-cancel', s).onclick = () => close();
+    $('#i-ok', s).onclick = async () => {
+      busy(true, 'Spiele werden übernommen …');
+      let n = 0;
+      try {
+        for (const c of cands) {
+          if (!c.on) continue;
+          const kats = new Set(all.concat(c.sug));
+          (c.katRefs || []).forEach((k) => kats.add(k.id || newCat(k.newName).id));
+          const bilder = [];
+          for (const im of c.imgs) {
+            if (!im.on) continue;
+            try { const j = await toJpeg(im.blob || new Blob([im.bytes], { type: im.mime })); const iid = Core.uid('b'); await Store.addImage(iid, j.bytes); bilder.push({ id: iid, w: j.w, h: j.h }); } catch (e) { /* Bild überspringen */ }
+          }
+          const old = c.game.id && st().games[c.game.id] && !st().games[c.game.id].del ? st().games[c.game.id] : null;
+          const g = Object.assign({}, old || {}, c.game, { id: old ? old.id : (c.game.id && !st().games[c.game.id] ? c.game.id : Core.uid('s')), name: c.name, kats: Array.from(kats).concat(old ? old.kats : []), bilder: (old ? old.bilder : []).concat(bilder) });
+          if (c.xlsx && old) { if (c.game.fav === undefined) g.fav = old.fav; if (c.game.tpt === undefined) g.tpt = old.tpt; }
+          delete g.katNames;
+          Core.putGame(st(), g); n++;
+        }
+        await Store.commit();
+      } finally { busy(false); }
+      closeAll(); render(); toast(n + ' Spiel' + (n === 1 ? '' : 'e') + ' übernommen');
+    };
+  }
+
+  // ---------- Status / Start ----------
+  function onStatus(stt, txt) {
+    const b = $('#sync'); b.className = stt;
+    b.textContent = stt === 'ok' ? '✓ ' + txt : stt === 'busy' ? '⟳ Abgleich …' : stt === 'ask' ? '🔒 Zugriff erlauben' : stt === 'err' ? '⚠ Abgleich-Problem' : stt === 'na' ? 'nur lokal' : 'nicht verbunden';
+    b.title = txt || '';
+  }
+  async function start() {
+    await Store.init({ onStatus: onStatus, onRemoteChange: () => { if (!stack.length) render(); } });
+    F.kats = F.kats.filter((k) => st().cats[k] && !st().cats[k].del);
+    render();
+    $('#q').addEventListener('input', (e) => { F.q = e.target.value; render(); });
+    $('#qchips').addEventListener('click', (e) => {
+      const b = e.target.closest('.qc'); if (!b) return;
+      if (b.dataset.t === 'filter') return filterSheet();
+      if (b.dataset.t) F[b.dataset.t] = !F[b.dataset.t];
+      if (b.dataset.k) { const i = F.kats.indexOf(b.dataset.k); if (i >= 0) F.kats.splice(i, 1); else F.kats.push(b.dataset.k); }
+      saveF(); render();
+    });
+    $('#count').addEventListener('click', (e) => { if (e.target.id === 'resetF') { e.preventDefault(); Object.assign(F, { q: '', fav: false, tpt: false, kats: [], n: null, jg: null, dauer: null, intens: '', ohneMat: false, mat: '' }); $('#q').value = ''; saveF(); render(); } });
+    $('#list').addEventListener('click', (e) => {
+      const row = e.target.closest('.g'); if (!row) return;
+      const t = e.target.closest('.tb');
+      if (t) { e.stopPropagation(); toggleFlag(row.dataset.id, t.dataset.f); return; }
+      detail(row.dataset.id);
+    });
+    $('#fab').onclick = () => {
+      const s = sheet('Hinzufügen', '<div class="menu"><button class="btn" data-a="new">✏️ Spiel von Hand anlegen</button><button class="btn" data-a="import">📥 Aus Dateien importieren</button><button class="btn" data-a="photo">📷 Seite fotografieren und einlesen</button></div>');
+      s.addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-a]'); if (!b) return; close();
+        if (b.dataset.a === 'new') edit(null);
+        if (b.dataset.a === 'import') importFlow();
+        if (b.dataset.a === 'photo') {
+          const fs = await pickFiles({ accept: 'image/*', capture: true }); if (!fs.length) return;
+          try {
+            busy(true, 'Texterkennung …');
+            const r = await Importer.readFile(fs[0], (t) => busy(true, t));
+            const parts = Importer.split(r.paras); parts.forEach((c) => { c.file = 'Foto'; });
+            if (parts.length) parts[0].imgs.push({ blob: fs[0], src: true });
+            busy(false); if (parts.length) preview(parts); else toast('Kein Text erkannt.');
+          } catch (err) { busy(false); toast(err.message || String(err), 4000); }
+        }
+      });
+    };
+    $('#menuBtn').onclick = menu;
+    $('#sync').onclick = () => { const s0 = Store.status().st; if (s0 === 'off' || s0 === 'na') locSheet(); else if (s0 === 'ask') Store.sync({ ask: true }); else if (s0 === 'err') { toast(Store.status().txt, 6000); Store.sync({ ask: true }); } else Store.sync({ ask: true }); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Store.sync(); });
+    setInterval(() => { if (document.visibilityState === 'visible') Store.sync(); }, 120000);
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') root.spieleBack(); });
+    Store.sync();
+    if ('serviceWorker' in navigator && location.protocol === 'https:' && !isAndroid()) navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  start().catch((e) => { document.body.insertAdjacentHTML('beforeend', '<div class="box warn" style="margin:20px">Fehler beim Start: ' + esc(e.message || e) + '</div>'); });
+})(window);
+</script>
+</body>
+</html>
