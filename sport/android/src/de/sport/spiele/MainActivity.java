@@ -22,7 +22,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.util.Map;
 
 /** Hülle für die Spielesammlung: App-Dateien unter https://app.local/, zwei dauerhaft freigegebene
@@ -35,6 +38,7 @@ public class MainActivity extends Activity {
     private Uri camUri;
     private byte[] pendingBytes;
     private String pendingName, pendingSlot;
+    private final ArrayList<JSONObject> shared = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -86,6 +90,54 @@ public class MainActivity extends Activity {
         setContentView(web);
         if (state != null) web.restoreState(state);
         else web.loadUrl("https://" + HOST + "/index.html");
+        handleShare(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handleShare(intent); }
+
+    // ---------- „Teilen“ aus anderen Apps (Screenshots, PDF, Word, Text …) ----------
+    private void handleShare(final Intent in) {
+        if (in == null) return;
+        final String act = in.getAction();
+        if (!Intent.ACTION_SEND.equals(act) && !Intent.ACTION_SEND_MULTIPLE.equals(act)) return;
+        new Thread(new Runnable() { public void run() {
+            ArrayList<Uri> uris = new ArrayList<>();
+            try {
+                if (Intent.ACTION_SEND_MULTIPLE.equals(act)) { ArrayList<Uri> l = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM); if (l != null) uris.addAll(l); }
+                else { Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM); if (u != null) uris.add(u); }
+            } catch (Exception e) { /* nichts */ }
+            if (uris.isEmpty() && in.getClipData() != null) for (int k = 0; k < in.getClipData().getItemCount(); k++) { Uri u = in.getClipData().getItemAt(k).getUri(); if (u != null) uris.add(u); }
+            ArrayList<JSONObject> got = new ArrayList<>();
+            for (Uri u : uris) {
+                try (InputStream is = getContentResolver().openInputStream(u)) {
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[65536]; int n;
+                    while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+                    String name = null;
+                    try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst()) name = c.getString(0); } catch (Exception e) { /* egal */ }
+                    String mime = getContentResolver().getType(u);
+                    if (name == null || name.isEmpty()) name = "Geteilt." + ext(mime);
+                    else if (name.indexOf('.') < 0) name = name + "." + ext(mime);
+                    JSONObject o = new JSONObject(); o.put("name", name); o.put("mime", mime == null ? "" : mime);
+                    o.put("b64", Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP)); got.add(o);
+                } catch (Exception e) { /* Datei überspringen */ }
+            }
+            String text = in.getStringExtra(Intent.EXTRA_TEXT);
+            if (uris.isEmpty() && text != null && !text.trim().isEmpty()) { try { JSONObject o = new JSONObject(); o.put("text", text); got.add(o); } catch (Exception e) { /* egal */ } }
+            synchronized (shared) { shared.addAll(got); }
+            runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript("window.spieleSharedReady && window.spieleSharedReady()", null); } });
+        }}).start();
+        in.setAction(Intent.ACTION_MAIN); // nicht nach Drehen erneut einlesen
+    }
+    private static String ext(String mime) {
+        if (mime == null) return "bin";
+        if (mime.startsWith("image/")) return mime.equals("image/jpeg") ? "jpg" : mime.substring(6);
+        if (mime.equals("application/pdf")) return "pdf";
+        if (mime.equals("text/plain")) return "txt";
+        if (mime.contains("wordprocessingml")) return "docx";
+        if (mime.contains("presentationml")) return "pptx";
+        if (mime.contains("spreadsheetml")) return "xlsx";
+        return "bin";
     }
 
     @Override
@@ -110,6 +162,10 @@ public class MainActivity extends Activity {
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 try { startActivityForResult(i, REQ_STORE); } catch (Exception e) { picked(slot, false, ""); }
             }});
+        }
+        @JavascriptInterface
+        public String takeShared() {
+            synchronized (shared) { JSONArray a = new JSONArray(); for (JSONObject o : shared) a.put(o); shared.clear(); return a.toString(); }
         }
         @JavascriptInterface
         public String storageName(String slot) { return prefs().getString(slot + ".name", ""); }

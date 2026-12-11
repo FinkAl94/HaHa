@@ -698,7 +698,23 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
     return worker;
   }
   // Texterkennung → Zeilen mit Höhe (große Schrift = Überschrift)
+  // Für die Texterkennung: kleine Bilder (z. B. PC-Screenshots) vergrößern, Graustufen, dunkle Ansichten (Dark Mode) umkehren
+  function prepOcr(cv) {
+    let c = cv; const m = Math.max(cv.width, cv.height);
+    if (m < 1800) {
+      const sc = Math.min(3, 1800 / m); c = document.createElement('canvas');
+      c.width = Math.round(cv.width * sc); c.height = Math.round(cv.height * sc);
+      const g0 = c.getContext('2d'); g0.imageSmoothingEnabled = true; g0.imageSmoothingQuality = 'high'; g0.drawImage(cv, 0, 0, c.width, c.height);
+    }
+    const g = c.getContext('2d'), id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) { const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; d[i] = d[i + 1] = d[i + 2] = l; sum += l; }
+    if (sum / (d.length / 4) < 115) for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 255 - d[i]; }
+    g.putImageData(id, 0, 0);
+    return c;
+  }
   async function ocrCanvas(cv, onStatus) {
+    cv = prepOcr(cv);
     const w = await ocrWorker(onStatus);
     const r = await w.recognize(cv);
     const lines = [];
@@ -774,7 +790,7 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
     if (ext === 'pdf') return { paras: await pdfParas(u8, onStatus) };
     if (ext === 'xlsx') return { games: await xlsxGames(u8) };
     if (/^image\//.test(file.type) || MIME[ext] || ext === 'heic') {
-      onStatus && onStatus('Bild wird vorbereitet …');
+      onStatus && onStatus('Bild/Screenshot wird vorbereitet …');
       const cv = await imageToCanvas(file, 2200);
       const ps = await ocrCanvas(cv, onStatus);
       return { paras: ps, sourceImage: file };
@@ -1076,7 +1092,7 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
 (function (root) {
   'use strict';
   const Core = root.Core, Store = root.Store, Importer = root.Importer;
-  const APP_VERSION = '0.1';
+  const APP_VERSION = '0.2';
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1487,6 +1503,9 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
   // ---------- Import ----------
   async function importFlow() {
     const files = await pickFiles({ accept: '.pdf,.docx,.pptx,.txt,.md,.xlsx,.json,image/*', multiple: true });
+    if (files.length) importFiles(files);
+  }
+  async function importFiles(files) {
     if (!files.length) return;
     const cands = [];
     for (const f of files) {
@@ -1620,11 +1639,13 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
       detail(row.dataset.id);
     });
     $('#fab').onclick = () => {
-      const s = sheet('Hinzufügen', '<div class="menu"><button class="btn" data-a="new">✏️ Spiel von Hand anlegen</button><button class="btn" data-a="import">📥 Aus Dateien importieren</button><button class="btn" data-a="photo">📷 Seite fotografieren und einlesen</button></div>');
+      const s = sheet('Hinzufügen', '<div class="menu"><button class="btn" data-a="new">✏️ Spiel von Hand anlegen</button><button class="btn" data-a="import">📥 Aus Dateien importieren</button><button class="btn" data-a="photo">📷 Seite fotografieren und einlesen</button><button class="btn" data-a="shot">🖼 Screenshot / Bild einlesen</button></div>' +
+        (isAndroid() ? '<p class="hint">Tipp: Screenshots und Dateien kannst du auch direkt aus der Galerie oder einer anderen App über „Teilen → Spiele“ schicken.</p>' : '<p class="hint">Tipp: Screenshot machen (Windows: Win + Umschalt + S) und hier mit Strg + V einfügen, oder Dateien ins Fenster ziehen.</p>'));
       s.addEventListener('click', async (e) => {
         const b = e.target.closest('button[data-a]'); if (!b) return; close();
         if (b.dataset.a === 'new') edit(null);
         if (b.dataset.a === 'import') importFlow();
+        if (b.dataset.a === 'shot') { const fs = await pickFiles({ accept: 'image/*', multiple: true }); importFiles(fs); }
         if (b.dataset.a === 'photo') {
           const fs = await pickFiles({ accept: 'image/*', capture: true }); if (!fs.length) return;
           try {
@@ -1638,6 +1659,30 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
       });
     };
     $('#menuBtn').onclick = menu;
+    // Screenshot einfügen (Strg + V) und Dateien ins Fenster ziehen
+    document.addEventListener('paste', (e) => {
+      if (stack.length || /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) return;
+      const fs = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((f) => /^image\//.test(f.type));
+      if (!fs.length) return;
+      e.preventDefault();
+      const d = new Date(), stamp = String(d.getHours()).padStart(2, '0') + '-' + String(d.getMinutes()).padStart(2, '0');
+      importFiles(fs.map((f, i) => new File([f], 'Screenshot ' + stamp + (fs.length > 1 ? ' (' + (i + 1) + ')' : '') + '.' + (f.type.split('/')[1] || 'png'), { type: f.type })));
+    });
+    document.addEventListener('dragover', (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0) e.preventDefault(); });
+    document.addEventListener('drop', (e) => { const fs = Array.from((e.dataTransfer && e.dataTransfer.files) || []); if (!fs.length) return; e.preventDefault(); closeAll(); importFiles(fs); });
+    // Android: über „Teilen“ geschickte Screenshots, Dateien oder Texte
+    root.spieleSharedReady = () => {
+      if (!root.AndroidBridge || !root.AndroidBridge.takeShared) return;
+      let list = [];
+      try { list = JSON.parse(root.AndroidBridge.takeShared() || '[]'); } catch (err) { list = []; }
+      const fs = list.map((x) => {
+        if (x.text !== undefined) return new File([x.text], 'Geteilter Text.txt', { type: 'text/plain' });
+        const b = atob(x.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+        return new File([u], x.name, { type: x.mime || '' });
+      });
+      if (fs.length) { closeAll(); importFiles(fs); }
+    };
+    root.spieleSharedReady();
     $('#sync').onclick = () => { const s0 = Store.status().st; if (s0 === 'off' || s0 === 'na') locSheet(); else if (s0 === 'ask') Store.sync({ ask: true }); else if (s0 === 'err') { toast(Store.status().txt, 6000); Store.sync({ ask: true }); } else Store.sync({ ask: true }); };
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Store.sync(); });
     setInterval(() => { if (document.visibilityState === 'visible') Store.sync(); }, 120000);

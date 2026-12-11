@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const Core = root.Core, Store = root.Store, Importer = root.Importer;
-  const APP_VERSION = '0.1';
+  const APP_VERSION = '0.2';
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -413,6 +413,9 @@
   // ---------- Import ----------
   async function importFlow() {
     const files = await pickFiles({ accept: '.pdf,.docx,.pptx,.txt,.md,.xlsx,.json,image/*', multiple: true });
+    if (files.length) importFiles(files);
+  }
+  async function importFiles(files) {
     if (!files.length) return;
     const cands = [];
     for (const f of files) {
@@ -546,11 +549,13 @@
       detail(row.dataset.id);
     });
     $('#fab').onclick = () => {
-      const s = sheet('Hinzufügen', '<div class="menu"><button class="btn" data-a="new">✏️ Spiel von Hand anlegen</button><button class="btn" data-a="import">📥 Aus Dateien importieren</button><button class="btn" data-a="photo">📷 Seite fotografieren und einlesen</button></div>');
+      const s = sheet('Hinzufügen', '<div class="menu"><button class="btn" data-a="new">✏️ Spiel von Hand anlegen</button><button class="btn" data-a="import">📥 Aus Dateien importieren</button><button class="btn" data-a="photo">📷 Seite fotografieren und einlesen</button><button class="btn" data-a="shot">🖼 Screenshot / Bild einlesen</button></div>' +
+        (isAndroid() ? '<p class="hint">Tipp: Screenshots und Dateien kannst du auch direkt aus der Galerie oder einer anderen App über „Teilen → Spiele“ schicken.</p>' : '<p class="hint">Tipp: Screenshot machen (Windows: Win + Umschalt + S) und hier mit Strg + V einfügen, oder Dateien ins Fenster ziehen.</p>'));
       s.addEventListener('click', async (e) => {
         const b = e.target.closest('button[data-a]'); if (!b) return; close();
         if (b.dataset.a === 'new') edit(null);
         if (b.dataset.a === 'import') importFlow();
+        if (b.dataset.a === 'shot') { const fs = await pickFiles({ accept: 'image/*', multiple: true }); importFiles(fs); }
         if (b.dataset.a === 'photo') {
           const fs = await pickFiles({ accept: 'image/*', capture: true }); if (!fs.length) return;
           try {
@@ -564,6 +569,30 @@
       });
     };
     $('#menuBtn').onclick = menu;
+    // Screenshot einfügen (Strg + V) und Dateien ins Fenster ziehen
+    document.addEventListener('paste', (e) => {
+      if (stack.length || /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) return;
+      const fs = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((f) => /^image\//.test(f.type));
+      if (!fs.length) return;
+      e.preventDefault();
+      const d = new Date(), stamp = String(d.getHours()).padStart(2, '0') + '-' + String(d.getMinutes()).padStart(2, '0');
+      importFiles(fs.map((f, i) => new File([f], 'Screenshot ' + stamp + (fs.length > 1 ? ' (' + (i + 1) + ')' : '') + '.' + (f.type.split('/')[1] || 'png'), { type: f.type })));
+    });
+    document.addEventListener('dragover', (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0) e.preventDefault(); });
+    document.addEventListener('drop', (e) => { const fs = Array.from((e.dataTransfer && e.dataTransfer.files) || []); if (!fs.length) return; e.preventDefault(); closeAll(); importFiles(fs); });
+    // Android: über „Teilen“ geschickte Screenshots, Dateien oder Texte
+    root.spieleSharedReady = () => {
+      if (!root.AndroidBridge || !root.AndroidBridge.takeShared) return;
+      let list = [];
+      try { list = JSON.parse(root.AndroidBridge.takeShared() || '[]'); } catch (err) { list = []; }
+      const fs = list.map((x) => {
+        if (x.text !== undefined) return new File([x.text], 'Geteilter Text.txt', { type: 'text/plain' });
+        const b = atob(x.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+        return new File([u], x.name, { type: x.mime || '' });
+      });
+      if (fs.length) { closeAll(); importFiles(fs); }
+    };
+    root.spieleSharedReady();
     $('#sync').onclick = () => { const s0 = Store.status().st; if (s0 === 'off' || s0 === 'na') locSheet(); else if (s0 === 'ask') Store.sync({ ask: true }); else if (s0 === 'err') { toast(Store.status().txt, 6000); Store.sync({ ask: true }); } else Store.sync({ ask: true }); };
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Store.sync(); });
     setInterval(() => { if (document.visibilityState === 'visible') Store.sync(); }, 120000);

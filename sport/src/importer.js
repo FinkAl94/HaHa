@@ -270,7 +270,23 @@
     return worker;
   }
   // Texterkennung → Zeilen mit Höhe (große Schrift = Überschrift)
+  // Für die Texterkennung: kleine Bilder (z. B. PC-Screenshots) vergrößern, Graustufen, dunkle Ansichten (Dark Mode) umkehren
+  function prepOcr(cv) {
+    let c = cv; const m = Math.max(cv.width, cv.height);
+    if (m < 1800) {
+      const sc = Math.min(3, 1800 / m); c = document.createElement('canvas');
+      c.width = Math.round(cv.width * sc); c.height = Math.round(cv.height * sc);
+      const g0 = c.getContext('2d'); g0.imageSmoothingEnabled = true; g0.imageSmoothingQuality = 'high'; g0.drawImage(cv, 0, 0, c.width, c.height);
+    }
+    const g = c.getContext('2d'), id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) { const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; d[i] = d[i + 1] = d[i + 2] = l; sum += l; }
+    if (sum / (d.length / 4) < 115) for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 255 - d[i]; }
+    g.putImageData(id, 0, 0);
+    return c;
+  }
   async function ocrCanvas(cv, onStatus) {
+    cv = prepOcr(cv);
     const w = await ocrWorker(onStatus);
     const r = await w.recognize(cv);
     const lines = [];
@@ -346,7 +362,7 @@
     if (ext === 'pdf') return { paras: await pdfParas(u8, onStatus) };
     if (ext === 'xlsx') return { games: await xlsxGames(u8) };
     if (/^image\//.test(file.type) || MIME[ext] || ext === 'heic') {
-      onStatus && onStatus('Bild wird vorbereitet …');
+      onStatus && onStatus('Bild/Screenshot wird vorbereitet …');
       const cv = await imageToCanvas(file, 2200);
       const ps = await ocrCanvas(cv, onStatus);
       return { paras: ps, sourceImage: file };
