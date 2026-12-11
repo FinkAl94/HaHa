@@ -1,35 +1,36 @@
-# PC-Aufräumer (Windows 10/11)
+# PC-Aufräumer (Windows 11) – Fensterversion, Entwurf
 
 ## Starten
-1. Beide Dateien (`PC-Aufraeumen.ps1` und `PC-Aufraeumen-starten.bat`) in **denselben Ordner** legen.
-2. Doppelklick auf **`PC-Aufraeumen-starten.bat`** → Windows fragt nach Adminrechten → „Ja“.
-3. Im Menü die Nummer eintippen und Enter drücken.
+1. `PC-Aufraeumen.ps1` und `PC-Aufraeumen-starten.bat` in **denselben Ordner** legen.
+2. Doppelklick auf **`PC-Aufraeumen-starten.bat`** → Adminrechte mit „Ja“ bestätigen.
 
-Falls Windows „Der Computer wurde durch Windows geschützt“ meldet: „Weitere Informationen“ → „Trotzdem ausführen“.
-Falls die Datei als „aus dem Internet“ blockiert ist: Rechtsklick auf die `.ps1` → Eigenschaften → Haken bei „Zulassen“.
+Falls Windows die Datei blockiert: Rechtsklick auf die `.ps1` → Eigenschaften → „Zulassen“ anhaken.
+Zur Fehlersuche mit sichtbarem Konsolenfenster starten:
+`powershell -STA -ExecutionPolicy Bypass -File PC-Aufraeumen.ps1 -Konsole`
+Fehler werden in `%LOCALAPPDATA%\PC-Aufraeumer\fehler.log` protokolliert.
 
-## Funktionen
-| Nr. | Funktion | Was passiert |
-|---|---|---|
-| 1 | Systemübersicht | Freier Speicher, Autostart-Programme, RAM-Verbraucher, Neustart-Tipp |
-| 2 | Temp & Caches | Temp-Ordner, Miniaturansichten, Absturzberichte, Update-Downloads, Browser-/Teams-Cache; optional Papierkorb leeren |
-| 3 | Große, alte Dateien | z. B. > 100 MB und > 365 Tage ungenutzt → Auswahlliste |
-| 4 | Ungenutzte Ordner | Zeigt, welche Ordner viele lange ungenutzte Dateien enthalten |
-| 5 | Doppelte Dateien | Vergleicht den Inhalt (nicht nur den Namen) |
-| 6 | Downloads | Alte Dateien im Downloads-Ordner |
-| 7 | Treiber | Gerätefehler anzeigen, Treiber-Updates über Windows Update suchen und installieren |
-| 8 | Programme | Updates aller Programme über `winget` |
-| 9 | Systemwartung | DISM- und SFC-Reparatur, Update-Reste entfernen, SSD-TRIM bzw. Defragmentierung |
-| 10 | Schnell-Durchgang | 2, 6, 3, 7, 8 nacheinander |
+## Bereiche (Seitenleiste)
+| Bereich | Was passiert |
+|---|---|
+| Übersicht | Windows, Prozessor, RAM, Laufzeit, Laufwerke mit Füllstand, Autostart, RAM-Verbraucher |
+| Temporäre Dateien | Analysieren → Bereiche abhaken → aufräumen; optional Papierkorb leeren |
+| Große, alte Dateien | Ordner, Mindestgröße, Tage einstellen → Liste mit Häkchen |
+| Ordner-Übersicht | Welche Ordner viele lange ungenutzte Dateien enthalten |
+| Doppelte Dateien | Inhaltsvergleich; das Original bleibt immer erhalten |
+| Downloads | Alte Dateien im Downloads-Ordner |
+| Treiber | Grafikkarten automatisch erkennen (Hersteller, Version, Alter), Hersteller-Tool öffnen oder installieren; übrige Treiber über Windows Update |
+| Programme | Updates über winget anzeigen und installieren |
+| Systemwartung | DISM, SFC, Update-Reste, Laufwerke optimieren – mit Protokoll |
 
 ## Sicherheit
-- **Eigene Dateien** (Punkte 3–6) werden nur gelöscht, wenn du sie im Auswahlfenster markierst – und landen im **Papierkorb**, sind also wiederherstellbar.
-- Bei Duplikaten bleibt von jeder Gruppe immer mindestens eine Datei erhalten.
-- Systemordner, Programme und AppData werden bei der Dateisuche nie angefasst. OneDrive-Dateien, die nur online liegen, werden übersprungen.
-- Vor Treiber-Updates und Systemwartung wird ein **Wiederherstellungspunkt** angelegt.
-- Zu jeder Suche wird ein Bericht (CSV, öffnet in Excel) im Ordner `PC-Aufraeumen-Berichte` auf dem Desktop gespeichert.
+- Eigene Dateien werden nur gelöscht, wenn du sie markierst, und kommen in den **Papierkorb**.
+- Bei Duplikaten bleibt pro Gruppe immer mindestens eine Datei.
+- Systemordner, Programme, AppData und OneDrive-„nur online“-Dateien werden nie durchsucht.
+- Vor Treiber-Installationen und Systemwartung wird ein **Wiederherstellungspunkt** angelegt.
+- Berichte (CSV, öffnet in Excel) landen im Ordner `PC-Aufraeumen-Berichte` auf dem Desktop.
 
-## Grenzen
-- „Zuletzt benutzt“ = jüngstes Datum aus „geändert“ und „zuletzt geöffnet“. Windows führt „zuletzt geöffnet“ nicht immer zuverlässig – bitte die Liste vor dem Löschen kurz prüfen.
-- Grafiktreiber sind beim Hersteller (Nvidia, AMD, Intel) oft aktueller als bei Windows Update.
-- Kein „Registry-Cleaner“: Der bringt bei Windows 10/11 keinen messbaren Geschwindigkeitsgewinn, birgt aber Risiken.
+## Grafiktreiber
+Das Programm erkennt Nvidia-, AMD- und Intel-Grafik und zeigt das Alter des Treibers.
+Die neueste Version prüfen und installieren die offiziellen Hersteller-Tools
+(NVIDIA App, AMD Software: Adrenalin Edition, Intel Driver & Support Assistant).
+Fehlt das Tool, installiert das Programm es per winget oder öffnet die Hersteller-Seite.
