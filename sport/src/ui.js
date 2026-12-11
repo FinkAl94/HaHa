@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const Core = root.Core, Store = root.Store, Importer = root.Importer;
-  const APP_VERSION = '0.2';
+  const APP_VERSION = '0.3';
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -107,7 +107,7 @@
   function render() {
     renderChips();
     const all = Core.games(st());
-    const list = Core.sorted(all.filter((g) => Core.matches(g, F)));
+    const list = Core.sorted(all.filter((g) => Core.matches(g, F, st().cats)));
     const active = F.fav || F.tpt || F.kats.length || Core.filterCount(F) || F.q;
     $('#count').innerHTML = list.length + (active ? ' von ' + all.length : '') + ' Spiel' + (list.length === 1 && !active ? '' : 'e') +
       (active ? ' · <a href="#" id="resetF">Filter zurücksetzen</a>' : '');
@@ -155,7 +155,8 @@
       '<div class="facts">' + facts.map((f) => '<div class="fact"><b>' + f[0] + '</b>' + esc(f[1]) + '</div>').join('') + '</div>' +
       sec('Kurzbeschreibung', g.kurz) + sec('Ablauf / Regeln', g.ablauf) + sec('Varianten', g.varianten) + sec('Notizen', g.notizen) +
       (g.bilder.length ? '<div class="dsec"><button class="btn" id="showImgs">🖼 Skizzen / Bilder anzeigen (' + g.bilder.length + ')</button><div class="imgs" id="imgBox"></div></div>' : '') +
-      '<div class="btnrow"><button class="btn primary" id="edit">Bearbeiten</button></div>');
+      '<div class="btnrow"><button class="btn" id="pdf">📄 PDF-Auszug</button><button class="btn primary" id="edit">Bearbeiten</button></div>');
+    $('#pdf', s).onclick = () => pdfSheet([g], g.name);
     $$('.dtog', s).forEach((b) => { b.onclick = () => { b.classList.toggle('on', toggleFlag(id, b.dataset.f)); }; });
     $('#edit', s).onclick = () => { close(); edit(id); };
     const si = $('#showImgs', s);
@@ -169,6 +170,35 @@
       }
       si.remove();
       if (missing) box.insertAdjacentHTML('beforeend', '<div class="hint">' + missing + ' Bild(er) noch nicht verfügbar – Speicherdatei verbunden und Internet da?</div>');
+    };
+  }
+
+  // ---------- PDF-Auszug ----------
+  function fileSafe(n) { // nur sichere ASCII-Zeichen, Umlaute umschreiben
+    return String(n).replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[–—]/g, '-').replace(/[^A-Za-z0-9 ._()+&,-]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Spiel';
+  }
+  function pdfSheet(games, title) {
+    const nImg = games.reduce((s, g) => s + g.bilder.length, 0);
+    const s = sheet('PDF-Auszug', '<p class="hint">' + (games.length === 1 ? 'Alles zu „' + esc(games[0].name) + '“ auf A4.' : games.length + ' Spiele, jedes beginnt auf einer neuen Seite (A4).') + '</p>' +
+      (nImg ? '<label style="font-weight:400;color:var(--ink)"><input type="checkbox" id="p-img" checked>Skizzen / Bilder mitnehmen (' + nImg + ')</label>' : '<p class="hint">Keine Bilder vorhanden.</p>') +
+      '<div class="btnrow"><button class="btn" id="p-no">Abbrechen</button><button class="btn primary" id="p-ok">PDF erstellen</button></div>');
+    $('#p-no', s).onclick = () => close();
+    $('#p-ok', s).onclick = async () => {
+      const withImg = nImg && $('#p-img', s).checked;
+      close(); busy(true, 'PDF wird erstellt …');
+      try {
+        const c = st().cats; let missing = 0;
+        const items = [];
+        for (const g of games) {
+          const images = [];
+          if (withImg) for (const b of g.bilder) { const x = await Store.loadImage(b.id); if (x) images.push(x); else missing++; }
+          items.push({ game: g, catNames: g.kats.filter((k) => c[k] && !c[k].del).map((k) => c[k].name), images: images });
+        }
+        const bytes = Pdf.build(items, { title: title });
+        download(bytes, fileSafe(title) + '.pdf', 'application/pdf');
+        if (missing) toast(missing + ' Bild(er) waren nicht verfügbar und fehlen im PDF.', 4000);
+      } catch (e) { toast('PDF konnte nicht erstellt werden: ' + (e.message || e), 5000); } finally { busy(false); }
     };
   }
 
@@ -369,6 +399,7 @@
       '<button class="btn" data-a="import">📥 Dateien importieren (PDF, Word, PowerPoint, Text, Foto, Excel)</button>' +
       '<button class="btn" data-a="kat">🏷 Kategorien verwalten</button>' +
       '<button class="btn" data-a="loc">☁️ Speicherort (Google Drive / OneDrive)</button>' +
+      '<button class="btn" data-a="pdflist">📄 Angezeigte Spiele als PDF (je Spiel eine Seite)</button>' +
       '<button class="btn" data-a="xlsx">📊 Als Excel exportieren</button>' +
       '<button class="btn" data-a="tpl">📄 Excel-Vorlage für den Import</button>' +
       '<button class="btn" data-a="backup">💾 Sicherung speichern (JSON + Bilder-ZIP)</button>' +
@@ -381,6 +412,10 @@
       if (a === 'new') edit(null);
       if (a === 'import') importFlow();
       if (a === 'kat') katSheet();
+      if (a === 'pdflist') {
+        const list = Core.sorted(Core.games(st()).filter((g) => Core.matches(g, F, st().cats)));
+        if (!list.length) toast('Keine Spiele angezeigt.'); else pdfSheet(list, 'Spielesammlung_' + ds);
+      }
       if (a === 'loc') locSheet();
       if (a === 'xlsx') download(Importer.xlsxExport(st()), 'Spielesammlung_' + ds + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       if (a === 'tpl') download(Importer.xlsxTemplate(), 'Spielesammlung_Importvorlage.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const src = (f) => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
 const safe = (js) => js.replace(/<\/script/gi, '<\\/script');
-const scripts = ['zip.js', 'core.js', 'importer.js', 'store.js', 'ui.js'].map((f) => '<script>' + safe(src(f)) + '</script>').join('\n');
+const scripts = ['zip.js', 'core.js', 'importer.js', 'pdf.js', 'store.js', 'ui.js'].map((f) => '<script>' + safe(src(f)) + '</script>').join('\n');
 const html = src('template.html').replace('<!--LIBS-->', () => scripts);
 const dist = path.join(__dirname, 'dist');
 fs.mkdirSync(path.join(dist, 'lib'), { recursive: true });

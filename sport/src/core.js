@@ -103,7 +103,7 @@
 
   // ---------- Filter ----------
   function fold(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss'); }
-  function matches(g, f) {
+  function matches(g, f, cats) {
     if (f.fav && !g.fav) return false;
     if (f.tpt && !g.tpt) return false;
     if (f.kats && f.kats.length && !f.kats.some((k) => g.kats.indexOf(k) >= 0)) return false;
@@ -114,7 +114,8 @@
     if (f.ohneMat && !g.ohneMat) return false;
     if (f.mat && fold(g.material).indexOf(fold(f.mat)) < 0) return false;
     if (f.q) {
-      const hay = fold([g.name, g.kurz, g.ablauf, g.varianten, g.material, g.notizen].join(' '));
+      const kn = cats ? g.kats.map((k) => cats[k] && !cats[k].del ? cats[k].name : '').join(' ') : '';
+      const hay = fold([g.name, g.kurz, g.ablauf, g.varianten, g.material, g.notizen, kn].join(' '));
       if (!fold(f.q).split(/\s+/).filter(Boolean).every((w) => hay.indexOf(w) >= 0)) return false;
     }
     return true;
