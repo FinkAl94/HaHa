@@ -287,11 +287,12 @@
   }
 
   // ---------- App-Format ----------
-  function importAppSheet(ws, theme, autoSickRows) {
+  function importAppSheet(ws, theme, usedIds) {
+    usedIds = usedIds || {};
     const h = findHeader(ws, ['Datum', 'Thema', 'Status']);
     if (!h) return null;
     const M = h.map; const col = function (n) { return M[norm(n)] || 0; };
-    const C = { std: col('Std'), date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund'), links: col('Ordner/Links') || col('Links') || col('Ordner') };
+    const C = { std: col('Std'), date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund'), links: col('Ordner/Links') || col('Links') || col('Ordner'), id: col('ID') };
     // Statusfarbe nur aus den Randspalten (Nr., Datum, Tag, Std.); Textfelder tragen Hervorhebungen
     const statusCols = [col('Nr'), C.date, col('Tag'), col('Std')].filter(Boolean);
     const slotList = [], info = [], over = [];
@@ -301,10 +302,11 @@
       const date = C.date ? cellDate(row.getCell(C.date).value) : null;
       const status = get(C.status).toLowerCase();
       const content = { seq: get(C.seq), thema: get(C.thema), todo: get(C.todo), material: get(C.material), notes: get(C.notes), links: get(C.links), color: '', hl: {} };
+      const rid = get(C.id);
       Core.FIELDS.forEach(function (k) { if (C[k] && content[k]) { const h = cellHl(row.getCell(C[k]), theme); if (h) content.hl[k] = h; } });
       const hasContent = !!(content.seq || content.thema || content.todo || content.material || content.notes || content.links);
       if (!date) {
-        if (status === 'ohne termin') { content.color = Core.STATUS_TO_COLOR[status] || ''; over.push(content); continue; }
+        if (status === 'ohne termin') { content.color = Core.STATUS_TO_COLOR[status] || ''; content._id = rid; over.push(content); continue; }
         const label = [content.thema, content.seq, content.notes, get(C.reason)].filter(Boolean).join(' · ');
         if (label) { slotList.push({ date: null, label: label }); info.push(null); }
         continue;
@@ -319,9 +321,11 @@
       const reason = get(C.reason);
       const pv = C.std ? parseInt(get(C.std), 10) : NaN;
       slotList.push({ date: date, label: '', p: pv > 0 && pv < 20 ? pv : undefined });
-      info.push({ status: st, reason: reason, content: content, hasContent: hasContent });
+      info.push({ status: st, reason: reason, content: content, hasContent: hasContent, id: rid });
     }
     const cls = Core.newClass(ws.name);
+    // Kennungen aus der Spalte „ID“ übernehmen (doppelte, z. B. durch kopierte Zeilen, bekommen eine neue)
+    const keepId = function (it, id) { if (id && !usedIds[id]) { it.id = id; usedIds[id] = true; } else usedIds[it.id] = true; return it; };
     cls.slots = Core.buildSlots(slotList);
     cls.slots.forEach(function (s, i) {
       const x = info[i];
@@ -329,16 +333,16 @@
       const auto = x.reason.indexOf(Core.AUTO) >= 0;
       if (x.status === 'entfällt') {
         if (!auto) cls.blocks[s.key] = x.reason || 'entfällt';
-        if (x.hasContent) cls.items.push(Core.newItem(x.content));
+        if (x.hasContent) cls.items.push(keepId(Core.newItem(x.content), x.id));
         return;
       }
       if (auto && !x.hasContent && x.status !== 'prüfung' && x.status !== 'pruefung') return; // Lücke durch Krankheit
-      const it = Core.newItem(x.content);
+      const it = keepId(Core.newItem(x.content), x.id);
       it.color = Core.STATUS_TO_COLOR[x.status] || '';
       if (it.color === 'or') it.pin = s.key;
       cls.items.push(it);
     });
-    over.forEach(function (c) { const it = Core.newItem(c); if (it.color === 'or') it.color = ''; cls.items.push(it); });
+    over.forEach(function (c) { const it = keepId(Core.newItem(c), c._id); if (it.color === 'or') it.color = ''; cls.items.push(it); });
     Core.trimItems(cls);
     return cls;
   }
@@ -347,7 +351,7 @@
     const h = findHeader(ws, ['Datum', 'Art']);
     if (!h) return;
     const M = h.map; const col = function (n) { return M[norm(n)] || 0; };
-    const C = { date: col('Datum'), art: col('Art'), kind: col('Kind'), um: col('Umfang') || col('Stunden'), note: col('Notiz') || col('Bemerkung') };
+    const C = { date: col('Datum'), art: col('Art'), kind: col('Kind'), um: col('Umfang') || col('Stunden'), note: col('Notiz') || col('Bemerkung'), id: col('ID') };
     const byName = {};
     state.classes.forEach(function (c) { byName[c.name.toLowerCase()] = c; });
     for (let r = h.row + 1; r <= ws.rowCount; r++) {
@@ -357,7 +361,7 @@
       if (!date) continue;
       const art = get(C.art).toLowerCase();
       const kind = /kind/.test(art) ? 'kind' : (/sonst|fortb/.test(art) ? 'sonst' : 'ich');
-      const e = { id: Core.uid(), date: date, kind: kind, child: kind === 'kind' ? get(C.kind) : '', note: get(C.note), scope: 'day' };
+      const e = { id: get(C.id) || Core.uid(), date: date, kind: kind, child: kind === 'kind' ? get(C.kind) : '', note: get(C.note), scope: 'day' };
       const um = get(C.um);
       if (um && !/ganz/i.test(um)) {
         const refs = [];
@@ -395,21 +399,31 @@
       state.calendar.free.sort(function (a, b) { return a.from < b.from ? -1 : 1; });
       return { format: format, state: state };
     }
+    const usedIds = {};
+    let idCols = 0;
     wb.eachSheet(function (ws) {
       if (RESERVED.indexOf(ws.name) >= 0) return;
-      const cls = importAppSheet(ws, theme);
-      if (cls) state.classes.push(cls);
+      const cls = importAppSheet(ws, theme, usedIds);
+      if (cls) { state.classes.push(cls); const h = findHeader(ws, ['Datum', 'Thema', 'Status']); if (h && h.map[norm('ID')]) idCols++; }
     });
+    // Einstellungen: OneDrive und feste Kennungen der Reiter (vor dem Krankheitsblatt, das sich auf die Reiter bezieht)
+    const es = wb.getWorksheet('Einstellungen');
+    let classIds = 0;
+    if (es) for (let r = 2; r <= es.rowCount; r++) {
+      const k = txt(es.getRow(r).getCell(1).value);
+      if (k === 'OneDrive-Web') state.onedrive = Core.oneDriveWeb(txt(es.getRow(r).getCell(2).value)) || null;
+      if (k === 'Reiter-ID') {
+        const n = txt(es.getRow(r).getCell(2).value), id = txt(es.getRow(r).getCell(3).value);
+        const c = state.classes.find(function (x) { return x.name === n; });
+        if (c && id && !state.classes.some(function (x) { return x.id === id; })) { c.id = id; classIds++; }
+      }
+    }
     const kids = wb.getWorksheet('Kinder');
     if (kids) {
       for (let r = 2; r <= kids.rowCount; r++) { const t = txt(kids.getRow(r).getCell(1).value); if (t && state.children.indexOf(t) < 0) state.children.push(t); }
     }
     const sick = wb.getWorksheet('Krankheit');
     if (sick) importSick(sick, state);
-    const es = wb.getWorksheet('Einstellungen');
-    if (es) for (let r = 2; r <= es.rowCount; r++) {
-      if (txt(es.getRow(r).getCell(1).value) === 'OneDrive-Web') state.onedrive = Core.oneDriveWeb(txt(es.getRow(r).getCell(2).value)) || null;
-    }
     const sj = wb.getWorksheet('Schuljahr');
     if (sj) {
       const cal = { start: null, end: null, free: [] };
@@ -449,7 +463,9 @@
         state.timetable.entries.forEach(function (e) { if (!c.courses && Core.normName(e.label) === Core.normName(c.name)) { c.courses = [e.label]; c.course = e.label; } });
       });
     }
-    return { format: format, state: state };
+    // Kennungen vollständig? Nur dann kann stundenweise zusammengeführt werden (Dateien ab Version 1.7)
+    const hasIds = state.classes.length > 0 && idCols === state.classes.length && classIds === state.classes.length;
+    return { format: format, state: state, hasIds: hasIds };
   }
 
   // ---------- Ausgabe ----------
@@ -519,12 +535,15 @@
 
     const used = {};
     RESERVED.forEach(function (n) { used[n.toLowerCase()] = true; });
+    const sheetIds = [];
     state.classes.forEach(function (cls) {
       const ws = wb.addWorksheet(safeSheetName(cls.name, used), { views: [{ state: 'frozen', ySplit: 1 }] });
+      sheetIds.push([ws.name, cls.id]);
       ws.columns = [
         { header: HEAD[0], width: 5 }, { header: HEAD[1], width: 11 }, { header: HEAD[2], width: 5 }, { header: HEAD[3], width: 5 },
         { header: HEAD[4], width: 24 }, { header: HEAD[5], width: 36 }, { header: HEAD[6], width: 28 }, { header: HEAD[7], width: 28 }, { header: HEAD[8], width: 36 },
         { header: HEAD[9], width: 12 }, { header: HEAD[10], width: 26 }, { header: HEAD[11], width: 40 },
+        { header: 'ID', width: 12, hidden: true },
       ];
       headStyle(ws.getRow(1));
       const L = Core.layout(state, cls);
@@ -541,19 +560,19 @@
           const reason = r.blocked.reason + (auto ? ' ' + Core.AUTO : '');
           if (r.conflict) {
             const it = r.conflict;
-            vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason, it.links || ''];
+            vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason, it.links || '', it.id];
             hlItem = it;
           } else vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), '', '', '', '', '', 'entfällt', reason];
         } else {
           const it = r.item || {};
-          vals = [r.nr, xDate(s.date), Core.wd(s.date), Core.std(s), it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', '', it.links || ''];
+          vals = [r.nr, xDate(s.date), Core.wd(s.date), Core.std(s), it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', '', it.links || '', it.id || ''];
           hlItem = r.item;
         }
         hlCells(ws.addRow(vals), hlItem);
       });
       L.overflow.forEach(function (it) {
         if (Core.itemEmpty(it)) return;
-        hlCells(ws.addRow(['', null, '', '', it.seq, it.thema, it.todo, it.material || '', it.notes, 'ohne Termin', '', it.links || '']), it);
+        hlCells(ws.addRow(['', null, '', '', it.seq, it.thema, it.todo, it.material || '', it.notes, 'ohne Termin', '', it.links || '', it.id]), it);
       });
       const last = Math.max(ws.rowCount, 2) + 60;
       for (let r = 2; r <= ws.rowCount; r++) {
@@ -582,7 +601,7 @@
 
     // Krankheit
     const ks = wb.addWorksheet('Krankheit', { views: [{ state: 'frozen', ySplit: 1 }] });
-    ks.columns = [{ header: 'Datum', width: 12 }, { header: 'Tag', width: 5 }, { header: 'Art', width: 14 }, { header: 'Kind', width: 16 }, { header: 'Umfang', width: 44 }, { header: 'Notiz', width: 40 }];
+    ks.columns = [{ header: 'Datum', width: 12 }, { header: 'Tag', width: 5 }, { header: 'Art', width: 14 }, { header: 'Kind', width: 16 }, { header: 'Umfang', width: 44 }, { header: 'Notiz', width: 40 }, { header: 'ID', width: 12, hidden: true }];
     headStyle(ks.getRow(1));
     const byId = {};
     state.classes.forEach(function (c) { byId[c.id] = c; });
@@ -596,7 +615,7 @@
           return cls.name + ' ' + Core.std(sl) + '. Std';
         }).filter(Boolean).join('; ');
       }
-      const row = ks.addRow([xDate(e.date), Core.wd(e.date), Core.SICK_KINDS[e.kind] || 'krank', e.kind === 'kind' ? e.child : '', um, e.note || '']);
+      const row = ks.addRow([xDate(e.date), Core.wd(e.date), Core.SICK_KINDS[e.kind] || 'krank', e.kind === 'kind' ? e.child : '', um, e.note || '', e.id]);
       row.getCell(1).numFmt = 'dd.mm.yyyy';
     });
     ks.dataValidations.add('C2:C1000', { type: 'list', allowBlank: true, showErrorMessage: false, formulae: ['"krank,Kind krank,Sonstiges"'] });
@@ -640,6 +659,9 @@
     headStyle(es.getRow(1));
     es.addRow(['OneDrive-Web', state.onedrive ? 'https://' + state.onedrive.host + '/personal/' + state.onedrive.user : '']);
     es.addRow(['Hinweis', 'Web-Adresse des OneDrive (Schulkonto) für Ordner-Links der Form „OneDrive: Ordner/Unterordner“.']);
+    sheetIds.forEach(function (x) { es.addRow(['Reiter-ID', x[0], x[1]]); });
+    es.getColumn(3).width = 14;
+    es.addRow(['Hinweis', 'Reiter-ID und die ausgeblendeten Spalten „ID“ braucht die App, um Änderungen verschiedener Geräte stundenweise zusammenzuführen. Bitte nicht ändern. Neue Zeilen ohne ID sind in Ordnung.']);
 
     // Schuljahr
     const cal = state.calendar || Core.defaultCalendar();

@@ -4,7 +4,7 @@ const path = require('path');
 const src = (f) => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
 const lib = fs.readFileSync(require.resolve('exceljs/dist/exceljs.min.js'), 'utf8');
 const safe = (js) => js.replace(/<\/script/gi, '<\\/script');
-const scripts = [lib, src('core.js'), src('excelio.js'), src('ttocr.js'), src('sync.js'), src('ui.js')].map((js) => '<script>' + safe(js) + '</script>').join('\n');
+const scripts = [lib, src('core.js'), src('excelio.js'), src('ttocr.js'), src('merge.js'), src('sync.js'), src('ui.js')].map((js) => '<script>' + safe(js) + '</script>').join('\n');
 const html = src('template.html').replace('<!--LIBS-->', () => scripts);
 const dist = path.join(__dirname, 'dist');
 fs.mkdirSync(path.join(dist, 'lib'), { recursive: true });

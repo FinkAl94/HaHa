@@ -845,7 +845,10 @@
 
   // ---------- Speicherdatei ----------
   const SY = () => window.UplanerSync;
+  const BASEKEY = 'uplaner-sync-base';
+  let pendingBase = null;
   async function wbBytes() {
+    pendingBase = JSON.stringify(S);
     const wb = IO.buildWorkbook(window.ExcelJS, S);
     return new Uint8Array(await wb.xlsx.writeBuffer());
   }
@@ -853,13 +856,121 @@
     const wb = new window.ExcelJS.Workbook();
     await wb.xlsx.load(bytes);
     if (IO.detect(wb) !== 'app') throw new Error('Die Speicherdatei ist kein Backup dieser App. Den Stoffverteilungsplan bitte zuerst über „Excel einlesen“ laden und dann eine neue Speicherdatei anlegen.');
-    const ns = IO.importWorkbook(wb).state;
+    adoptState(IO.importWorkbook(wb).state);
+  }
+  function adoptState(ns) { // Stand aus Datei/Abgleich übernehmen, offenen Reiter behalten
     undoStack.push(JSON.stringify(S));
     ns.lastExport = S.lastExport || null;
     const cur = cls(V.tab);
     S = ns; save();
-    if (cur) { const m = S.classes.find((c) => c.name === cur.name); V.tab = m ? m.id : 'week'; }
+    if (cur) { const m = S.classes.find((c) => c.id === cur.id) || S.classes.find((c) => c.name === cur.name); V.tab = m ? m.id : 'week'; }
     if (!sheetOpen) render(); else renderTabs();
+  }
+  // gemeinsamer Stand des letzten Abgleichs (Grundlage für das stundenweise Zusammenführen)
+  function setBase(kind) {
+    try { localStorage.setItem(BASEKEY, kind === 'written' && pendingBase ? pendingBase : JSON.stringify(S)); } catch (e) { try { localStorage.removeItem(BASEKEY); } catch (e2) { /* egal */ } }
+  }
+  async function loadWb(bytes) {
+    const wb = new window.ExcelJS.Workbook();
+    await wb.xlsx.load(bytes);
+    return IO.detect(wb) === 'app' ? IO.importWorkbook(wb) : null;
+  }
+  async function viaExcel(st) { // so vergleichbar machen, wie es aus einer Datei käme
+    const wb = IO.buildWorkbook(window.ExcelJS, st);
+    return loadWb(new Uint8Array(await wb.xlsx.writeBuffer()));
+  }
+  async function mergeFiles(opts) {
+    const MG = window.UplanerMerge;
+    let baseS = null;
+    try { baseS = JSON.parse(localStorage.getItem(BASEKEY)); } catch (e) { baseS = null; }
+    if (!MG || !baseS) return null;
+    const base = await viaExcel(baseS);
+    if (!base || !base.hasIds) return null;
+    const sides = [];
+    if (opts.local) { const r = await viaExcel(S); if (!r || !r.hasIds) return null; sides.push({ st: r.state, name: 'diesem Gerät' }); }
+    for (const f of opts.files) {
+      const r = await loadWb(f.bytes);
+      if (!r || !r.hasIds) return null; // Datei einer älteren Version: ganze Stände wählen
+      sides.push({ st: r.state, name: f.names.join(' / ') });
+    }
+    if (sides.length < 2) return null;
+    const run = (choices) => {
+      let R = sides[0].st, aName = sides[0].name;
+      const all = [];
+      for (let i = 1; i < sides.length; i++) {
+        const res = MG.merge3(base.state, R, sides[i].st, choices);
+        res.conflicts.forEach((c) => { c.aName = aName; c.bName = sides[i].name; });
+        all.push(...res.conflicts);
+        R = res.state; aName = 'dem zusammengeführten Stand';
+      }
+      return { R: R, all: all };
+    };
+    let res = run({});
+    const n = res.all.length;
+    if (n) {
+      const ch = await askMerge(res.all, res.R);
+      if (!ch) return 'cancel';
+      res = run(ch);
+    }
+    adoptState(res.R);
+    toast('Änderungen von ' + sides.map((x) => x.name).join(' und ') + ' zusammengeführt' + (n ? ' (' + n + ' Rückfrage' + (n > 1 ? 'n' : '') + ')' : ''));
+    return true;
+  }
+  function conflictLabel(c, R) {
+    const F = window.UplanerMerge.FIELD_NAMES;
+    const parts = [];
+    if (c.cls) parts.push(esc(c.cls));
+    if (c.kind === 'field') {
+      const k = R.classes.find((x) => x.name === c.cls);
+      if (k) { const row = C.layout(R, k).rows.find((r) => (r.item && r.item.id === c.id) || (r.conflict && r.conflict.id === c.id)); if (row && row.slot.date) parts.push(dlabel(row.slot.date)); }
+      if (c.thema) parts.push('„' + esc(c.thema.length > 40 ? c.thema.slice(0, 40) + '…' : c.thema) + '“');
+      parts.push('<b>' + F[c.field] + '</b>');
+    } else if (c.kind === 'block') { const d = String(c.slot || '').split('#')[0]; parts.push(d ? dlabel(d) : ''); parts.push('<b>' + F.block + '</b>'); }
+    else if (c.kind === 'sick') { parts.push('<b>' + F.sick + '</b>'); if (c.date) parts.push(dlabel(c.date)); }
+    else parts.push('<b>' + (F[c.kind] || c.kind) + '</b>');
+    return parts.filter(Boolean).join(' · ');
+  }
+  function conflictValue(c, v) {
+    if (c.kind === 'field') {
+      if (c.field === 'color') return v && C.COLORS[v] ? C.COLORS[v].short : '(kein Status)';
+      if (c.field === 'pin') return v ? 'fest am ' + dlabel(String(v).split('#')[0]) : '(nicht fest)';
+      if (c.field === 'hl') return v && Object.keys(v).length ? Object.keys(v).map((k) => C.FIELD_LABELS[k] || k).join(', ') + ' hervorgehoben' : '(keine)';
+      return v ? esc(String(v).length > 160 ? String(v).slice(0, 160) + '…' : String(v)) : '(leer)';
+    }
+    if (c.kind === 'block') return v === undefined || v === null ? '(findet statt)' : 'entfällt: ' + esc(v || 'entfällt');
+    if (c.kind === 'sick') return v ? esc(C.sickReason(v)) + (v.scope === 'day' ? ', ganzer Tag' : ', einzelne Stunden') : '(gelöscht)';
+    if (c.kind === 'name' || c.kind === 'courses') return esc(Array.isArray(v) ? v.join(', ') : String(v || '(leer)'));
+    return 'diese Fassung';
+  }
+  // Rückfrage nur für Felder, die auf beiden Seiten unterschiedlich geändert wurden
+  function askMerge(list, R) {
+    return new Promise((res) => {
+      let done = false;
+      const ch = {};
+      const fin = (v) => { if (done) return; done = true; closeSheet(); res(v); };
+      const A = list[0].aName, B = list[0].bName;
+      let h = '<div class="sheethead"><div><b>Zusammenführen: ' + list.length + ' Rückfrage' + (list.length > 1 ? 'n' : '') + '</b></div><button class="x" data-close>×</button></div>';
+      h += '<p class="small">Alle anderen Änderungen beider Seiten werden automatisch übernommen. Nur hier wurde dasselbe Feld unterschiedlich geändert – tippe an, welche Fassung gilt.</p>';
+      h += '<div class="btnrow"><button class="btn small" id="mgAllA">Alle von ' + esc(A) + '</button><button class="btn small" id="mgAllB">Alle von ' + esc(B) + '</button></div>';
+      list.forEach((c, i) => {
+        h += '<div class="mgrow"><div class="mglab">' + conflictLabel(c, R) + '</div>' +
+          '<button class="mgopt" data-i="' + i + '" data-v="a"><span class="mgsrc">von ' + esc(c.aName) + '</span>' + conflictValue(c, c.a) + '</button>' +
+          '<button class="mgopt" data-i="' + i + '" data-v="b"><span class="mgsrc">von ' + esc(c.bName) + '</span>' + conflictValue(c, c.b) + '</button></div>';
+      });
+      h += '<div class="btnrow col"><button class="btn primary" id="mgOk" disabled>Übernehmen</button><button class="btn ghost" id="mgExp">Erst Excel exportieren (Sicherung)</button></div>';
+      openSheet(h, (b) => {
+        const upd = () => {
+          b.querySelectorAll('.mgopt').forEach((x) => x.classList.toggle('sel', ch[list[+x.dataset.i].key] === x.dataset.v));
+          $('#mgOk', b).disabled = list.some((c) => !ch[c.key]);
+        };
+        b.querySelector('[data-close]').onclick = () => fin(null);
+        b.querySelectorAll('.mgopt').forEach((x) => { x.onclick = () => { ch[list[+x.dataset.i].key] = x.dataset.v; upd(); }; });
+        $('#mgAllA', b).onclick = () => { list.forEach((c) => { ch[c.key] = 'a'; }); upd(); };
+        $('#mgAllB', b).onclick = () => { list.forEach((c) => { ch[c.key] = 'b'; }); upd(); };
+        $('#mgOk', b).onclick = () => fin(ch);
+        $('#mgExp', b).onclick = () => { exportExcel(); };
+      });
+    });
   }
   let lastSyncErr = '';
   function syncStatus(st, txt) {
@@ -917,7 +1028,7 @@
     }
     h += '<h3>So funktioniert es</h3><ul class="small"><li>Beim Öffnen der App wird die Datei gelesen. Hat sie sich geändert (anderes Gerät oder Excel), wird ihr Stand übernommen.</li>' +
       '<li>Jede Änderung wird nach etwa 2 Sekunden in die Datei geschrieben.</li>' +
-      '<li>Wurde auf beiden Seiten geändert, fragt die App, welcher Stand gelten soll.</li>' +
+      '<li>Wurde auf beiden Seiten geändert, führt die App die Änderungen <b>stundenweise zusammen</b>. Nachgefragt wird nur, wenn dasselbe Feld derselben Stunde auf beiden Seiten unterschiedlich geändert wurde. (Stammt eine Datei noch von einer älteren App-Version, wählst du einmalig einen ganzen Stand.)</li>' +
       (kind === 'PC' ? '<li><b>Mehrere Dateien:</b> Ändert ein Gerät die eine Datei (z. B. das Handy die pCloud-Datei), übernimmt der PC diesen Stand beim nächsten Abgleich und schreibt ihn in alle anderen Dateien. Das passiert nur, solange die App am PC geöffnet ist – und beim Öffnen sowie beim Zurückkehren in das Fenster.</li>' +
         '<li>Am PC fragt der Browser beim Öffnen meist einmal je Datei nach Erlaubnis: oben auf „☁ laden“ tippen und „Bei jedem Besuch zulassen“ wählen.</li><li>Ist eine Datei gerade in Excel geöffnet, kann die App sie nicht speichern. Excel dann schließen.</li>'
         : '<li>Warte nach Änderungen auf einem anderen Gerät kurz, bis die Cloud die Datei abgeglichen hat. Beim Zurückkehren in die App wird neu abgeglichen.</li>') +
@@ -1028,12 +1139,12 @@
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.6';
+  const VERSION = '1.7';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;
     if (SY()) {
-      SY().init({ getBytes: wbBytes, applyBytes: applyFileBytes, onStatus: syncStatus, askConflict: askConflict });
+      SY().init({ getBytes: wbBytes, applyBytes: applyFileBytes, onStatus: syncStatus, askConflict: askConflict, merge: mergeFiles, setBase: setBase });
       $('#syncSt').onclick = () => { const I = SY().info(); if (I.status === 'ask' || I.status === 'err') SY().syncNow({ userGesture: true }); else openStorage(); };
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') SY().syncNow(); });
     }

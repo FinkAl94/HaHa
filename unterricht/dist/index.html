@@ -174,6 +174,11 @@ table.ctab td.cl{white-space:normal}
 .syncst.s-ask{background:#fb8c00;font-weight:600}
 .syncst.s-err{background:#e53935}
 .strow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.08);word-break:break-all}
+.mgrow{border-top:1px solid rgba(0,0,0,.1);padding:8px 0}
+.mglab{font-size:13px;margin-bottom:6px}
+.mgopt{display:block;width:100%;text-align:left;border:2px solid #cfd8dc;background:#fff;border-radius:8px;padding:6px 10px;margin:4px 0;font:inherit;cursor:pointer;white-space:pre-wrap;word-break:break-word}
+.mgopt.sel{border-color:#1565c0;background:#e3f2fd}
+.mgsrc{display:block;font-size:11px;color:#607d8b}
 .btn.small{padding:4px 10px;font-size:13px;min-height:0}
 .warnred{color:#b71c1c}
 .ttwrap{overflow-x:auto;margin:8px -4px}
@@ -992,11 +997,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   // ---------- App-Format ----------
-  function importAppSheet(ws, theme, autoSickRows) {
+  function importAppSheet(ws, theme, usedIds) {
+    usedIds = usedIds || {};
     const h = findHeader(ws, ['Datum', 'Thema', 'Status']);
     if (!h) return null;
     const M = h.map; const col = function (n) { return M[norm(n)] || 0; };
-    const C = { std: col('Std'), date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund'), links: col('Ordner/Links') || col('Links') || col('Ordner') };
+    const C = { std: col('Std'), date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund'), links: col('Ordner/Links') || col('Links') || col('Ordner'), id: col('ID') };
     // Statusfarbe nur aus den Randspalten (Nr., Datum, Tag, Std.); Textfelder tragen Hervorhebungen
     const statusCols = [col('Nr'), C.date, col('Tag'), col('Std')].filter(Boolean);
     const slotList = [], info = [], over = [];
@@ -1006,10 +1012,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const date = C.date ? cellDate(row.getCell(C.date).value) : null;
       const status = get(C.status).toLowerCase();
       const content = { seq: get(C.seq), thema: get(C.thema), todo: get(C.todo), material: get(C.material), notes: get(C.notes), links: get(C.links), color: '', hl: {} };
+      const rid = get(C.id);
       Core.FIELDS.forEach(function (k) { if (C[k] && content[k]) { const h = cellHl(row.getCell(C[k]), theme); if (h) content.hl[k] = h; } });
       const hasContent = !!(content.seq || content.thema || content.todo || content.material || content.notes || content.links);
       if (!date) {
-        if (status === 'ohne termin') { content.color = Core.STATUS_TO_COLOR[status] || ''; over.push(content); continue; }
+        if (status === 'ohne termin') { content.color = Core.STATUS_TO_COLOR[status] || ''; content._id = rid; over.push(content); continue; }
         const label = [content.thema, content.seq, content.notes, get(C.reason)].filter(Boolean).join(' · ');
         if (label) { slotList.push({ date: null, label: label }); info.push(null); }
         continue;
@@ -1024,9 +1031,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const reason = get(C.reason);
       const pv = C.std ? parseInt(get(C.std), 10) : NaN;
       slotList.push({ date: date, label: '', p: pv > 0 && pv < 20 ? pv : undefined });
-      info.push({ status: st, reason: reason, content: content, hasContent: hasContent });
+      info.push({ status: st, reason: reason, content: content, hasContent: hasContent, id: rid });
     }
     const cls = Core.newClass(ws.name);
+    // Kennungen aus der Spalte „ID“ übernehmen (doppelte, z. B. durch kopierte Zeilen, bekommen eine neue)
+    const keepId = function (it, id) { if (id && !usedIds[id]) { it.id = id; usedIds[id] = true; } else usedIds[it.id] = true; return it; };
     cls.slots = Core.buildSlots(slotList);
     cls.slots.forEach(function (s, i) {
       const x = info[i];
@@ -1034,16 +1043,16 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const auto = x.reason.indexOf(Core.AUTO) >= 0;
       if (x.status === 'entfällt') {
         if (!auto) cls.blocks[s.key] = x.reason || 'entfällt';
-        if (x.hasContent) cls.items.push(Core.newItem(x.content));
+        if (x.hasContent) cls.items.push(keepId(Core.newItem(x.content), x.id));
         return;
       }
       if (auto && !x.hasContent && x.status !== 'prüfung' && x.status !== 'pruefung') return; // Lücke durch Krankheit
-      const it = Core.newItem(x.content);
+      const it = keepId(Core.newItem(x.content), x.id);
       it.color = Core.STATUS_TO_COLOR[x.status] || '';
       if (it.color === 'or') it.pin = s.key;
       cls.items.push(it);
     });
-    over.forEach(function (c) { const it = Core.newItem(c); if (it.color === 'or') it.color = ''; cls.items.push(it); });
+    over.forEach(function (c) { const it = keepId(Core.newItem(c), c._id); if (it.color === 'or') it.color = ''; cls.items.push(it); });
     Core.trimItems(cls);
     return cls;
   }
@@ -1052,7 +1061,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const h = findHeader(ws, ['Datum', 'Art']);
     if (!h) return;
     const M = h.map; const col = function (n) { return M[norm(n)] || 0; };
-    const C = { date: col('Datum'), art: col('Art'), kind: col('Kind'), um: col('Umfang') || col('Stunden'), note: col('Notiz') || col('Bemerkung') };
+    const C = { date: col('Datum'), art: col('Art'), kind: col('Kind'), um: col('Umfang') || col('Stunden'), note: col('Notiz') || col('Bemerkung'), id: col('ID') };
     const byName = {};
     state.classes.forEach(function (c) { byName[c.name.toLowerCase()] = c; });
     for (let r = h.row + 1; r <= ws.rowCount; r++) {
@@ -1062,7 +1071,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (!date) continue;
       const art = get(C.art).toLowerCase();
       const kind = /kind/.test(art) ? 'kind' : (/sonst|fortb/.test(art) ? 'sonst' : 'ich');
-      const e = { id: Core.uid(), date: date, kind: kind, child: kind === 'kind' ? get(C.kind) : '', note: get(C.note), scope: 'day' };
+      const e = { id: get(C.id) || Core.uid(), date: date, kind: kind, child: kind === 'kind' ? get(C.kind) : '', note: get(C.note), scope: 'day' };
       const um = get(C.um);
       if (um && !/ganz/i.test(um)) {
         const refs = [];
@@ -1100,21 +1109,31 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       state.calendar.free.sort(function (a, b) { return a.from < b.from ? -1 : 1; });
       return { format: format, state: state };
     }
+    const usedIds = {};
+    let idCols = 0;
     wb.eachSheet(function (ws) {
       if (RESERVED.indexOf(ws.name) >= 0) return;
-      const cls = importAppSheet(ws, theme);
-      if (cls) state.classes.push(cls);
+      const cls = importAppSheet(ws, theme, usedIds);
+      if (cls) { state.classes.push(cls); const h = findHeader(ws, ['Datum', 'Thema', 'Status']); if (h && h.map[norm('ID')]) idCols++; }
     });
+    // Einstellungen: OneDrive und feste Kennungen der Reiter (vor dem Krankheitsblatt, das sich auf die Reiter bezieht)
+    const es = wb.getWorksheet('Einstellungen');
+    let classIds = 0;
+    if (es) for (let r = 2; r <= es.rowCount; r++) {
+      const k = txt(es.getRow(r).getCell(1).value);
+      if (k === 'OneDrive-Web') state.onedrive = Core.oneDriveWeb(txt(es.getRow(r).getCell(2).value)) || null;
+      if (k === 'Reiter-ID') {
+        const n = txt(es.getRow(r).getCell(2).value), id = txt(es.getRow(r).getCell(3).value);
+        const c = state.classes.find(function (x) { return x.name === n; });
+        if (c && id && !state.classes.some(function (x) { return x.id === id; })) { c.id = id; classIds++; }
+      }
+    }
     const kids = wb.getWorksheet('Kinder');
     if (kids) {
       for (let r = 2; r <= kids.rowCount; r++) { const t = txt(kids.getRow(r).getCell(1).value); if (t && state.children.indexOf(t) < 0) state.children.push(t); }
     }
     const sick = wb.getWorksheet('Krankheit');
     if (sick) importSick(sick, state);
-    const es = wb.getWorksheet('Einstellungen');
-    if (es) for (let r = 2; r <= es.rowCount; r++) {
-      if (txt(es.getRow(r).getCell(1).value) === 'OneDrive-Web') state.onedrive = Core.oneDriveWeb(txt(es.getRow(r).getCell(2).value)) || null;
-    }
     const sj = wb.getWorksheet('Schuljahr');
     if (sj) {
       const cal = { start: null, end: null, free: [] };
@@ -1154,7 +1173,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         state.timetable.entries.forEach(function (e) { if (!c.courses && Core.normName(e.label) === Core.normName(c.name)) { c.courses = [e.label]; c.course = e.label; } });
       });
     }
-    return { format: format, state: state };
+    // Kennungen vollständig? Nur dann kann stundenweise zusammengeführt werden (Dateien ab Version 1.7)
+    const hasIds = state.classes.length > 0 && idCols === state.classes.length && classIds === state.classes.length;
+    return { format: format, state: state, hasIds: hasIds };
   }
 
   // ---------- Ausgabe ----------
@@ -1224,12 +1245,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     const used = {};
     RESERVED.forEach(function (n) { used[n.toLowerCase()] = true; });
+    const sheetIds = [];
     state.classes.forEach(function (cls) {
       const ws = wb.addWorksheet(safeSheetName(cls.name, used), { views: [{ state: 'frozen', ySplit: 1 }] });
+      sheetIds.push([ws.name, cls.id]);
       ws.columns = [
         { header: HEAD[0], width: 5 }, { header: HEAD[1], width: 11 }, { header: HEAD[2], width: 5 }, { header: HEAD[3], width: 5 },
         { header: HEAD[4], width: 24 }, { header: HEAD[5], width: 36 }, { header: HEAD[6], width: 28 }, { header: HEAD[7], width: 28 }, { header: HEAD[8], width: 36 },
         { header: HEAD[9], width: 12 }, { header: HEAD[10], width: 26 }, { header: HEAD[11], width: 40 },
+        { header: 'ID', width: 12, hidden: true },
       ];
       headStyle(ws.getRow(1));
       const L = Core.layout(state, cls);
@@ -1246,19 +1270,19 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           const reason = r.blocked.reason + (auto ? ' ' + Core.AUTO : '');
           if (r.conflict) {
             const it = r.conflict;
-            vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason, it.links || ''];
+            vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason, it.links || '', it.id];
             hlItem = it;
           } else vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), '', '', '', '', '', 'entfällt', reason];
         } else {
           const it = r.item || {};
-          vals = [r.nr, xDate(s.date), Core.wd(s.date), Core.std(s), it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', '', it.links || ''];
+          vals = [r.nr, xDate(s.date), Core.wd(s.date), Core.std(s), it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', '', it.links || '', it.id || ''];
           hlItem = r.item;
         }
         hlCells(ws.addRow(vals), hlItem);
       });
       L.overflow.forEach(function (it) {
         if (Core.itemEmpty(it)) return;
-        hlCells(ws.addRow(['', null, '', '', it.seq, it.thema, it.todo, it.material || '', it.notes, 'ohne Termin', '', it.links || '']), it);
+        hlCells(ws.addRow(['', null, '', '', it.seq, it.thema, it.todo, it.material || '', it.notes, 'ohne Termin', '', it.links || '', it.id]), it);
       });
       const last = Math.max(ws.rowCount, 2) + 60;
       for (let r = 2; r <= ws.rowCount; r++) {
@@ -1287,7 +1311,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     // Krankheit
     const ks = wb.addWorksheet('Krankheit', { views: [{ state: 'frozen', ySplit: 1 }] });
-    ks.columns = [{ header: 'Datum', width: 12 }, { header: 'Tag', width: 5 }, { header: 'Art', width: 14 }, { header: 'Kind', width: 16 }, { header: 'Umfang', width: 44 }, { header: 'Notiz', width: 40 }];
+    ks.columns = [{ header: 'Datum', width: 12 }, { header: 'Tag', width: 5 }, { header: 'Art', width: 14 }, { header: 'Kind', width: 16 }, { header: 'Umfang', width: 44 }, { header: 'Notiz', width: 40 }, { header: 'ID', width: 12, hidden: true }];
     headStyle(ks.getRow(1));
     const byId = {};
     state.classes.forEach(function (c) { byId[c.id] = c; });
@@ -1301,7 +1325,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           return cls.name + ' ' + Core.std(sl) + '. Std';
         }).filter(Boolean).join('; ');
       }
-      const row = ks.addRow([xDate(e.date), Core.wd(e.date), Core.SICK_KINDS[e.kind] || 'krank', e.kind === 'kind' ? e.child : '', um, e.note || '']);
+      const row = ks.addRow([xDate(e.date), Core.wd(e.date), Core.SICK_KINDS[e.kind] || 'krank', e.kind === 'kind' ? e.child : '', um, e.note || '', e.id]);
       row.getCell(1).numFmt = 'dd.mm.yyyy';
     });
     ks.dataValidations.add('C2:C1000', { type: 'list', allowBlank: true, showErrorMessage: false, formulae: ['"krank,Kind krank,Sonstiges"'] });
@@ -1345,6 +1369,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     headStyle(es.getRow(1));
     es.addRow(['OneDrive-Web', state.onedrive ? 'https://' + state.onedrive.host + '/personal/' + state.onedrive.user : '']);
     es.addRow(['Hinweis', 'Web-Adresse des OneDrive (Schulkonto) für Ordner-Links der Form „OneDrive: Ordner/Unterordner“.']);
+    sheetIds.forEach(function (x) { es.addRow(['Reiter-ID', x[0], x[1]]); });
+    es.getColumn(3).width = 14;
+    es.addRow(['Hinweis', 'Reiter-ID und die ausgeblendeten Spalten „ID“ braucht die App, um Änderungen verschiedener Geräte stundenweise zusammenzuführen. Bitte nicht ändern. Neue Zeilen ohne ID sind in Ordnung.']);
 
     // Schuljahr
     const cal = state.calendar || Core.defaultCalendar();
@@ -1567,6 +1594,146 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.TTOCR = api;
 })(this);
 </script>
+<script>/* Stundenweises Zusammenführen zweier Stände (Dreiwege-Abgleich).
+   base = Stand beim letzten gemeinsamen Abgleich, mine/theirs = die beiden geänderten Stände.
+   Geändert hat, wessen Wert vom base-Wert abweicht. Nur wenn beide dasselbe Feld unterschiedlich
+   geändert haben, entsteht ein Konflikt; die Auswahl kommt über choices[key] = 'a' (mine) | 'b' (theirs).
+   Ohne Auswahl gilt vorläufig mine. */
+(function (root) {
+  'use strict';
+  const ITEM_FIELDS = ['seq', 'thema', 'todo', 'material', 'notes', 'links', 'color', 'pin', 'hl'];
+  const FIELD_NAMES = { seq: 'Sequenz', thema: 'Thema', todo: 'To-Do', material: 'Material', notes: 'Notizen', links: 'Ordner/Links', color: 'Status', pin: 'Prüfungstermin', hl: 'Hervorhebung', name: 'Name', courses: 'Kurse', slots: 'Termine (Stundenplan)', block: 'Ausfall', calendar: 'Schuljahr/Ferien', timetable: 'Stundenplan', onedrive: 'OneDrive-Adresse', sick: 'Krankheitseintrag', item: 'Stunde' };
+
+  function J(x) { return JSON.stringify(x === undefined ? null : x); }
+  function clone(x) { return x === undefined ? undefined : JSON.parse(JSON.stringify(x)); }
+  function byId(list) { const m = {}; (list || []).forEach(function (x) { m[x.id] = x; }); return m; }
+  function itemNorm(it) { if (!it) return null; const o = {}; ITEM_FIELDS.forEach(function (k) { o[k] = k === 'hl' ? (it.hl || {}) : (it[k] || (k === 'pin' ? null : '')); }); return o; }
+  function slotsNorm(sl) { return (sl || []).map(function (s) { return s.date ? [s.date, s.n, s.p || null] : ['', s.sep || '']; }); }
+
+  function merge3(base, mine, theirs, choices) {
+    choices = choices || {};
+    const conflicts = [];
+    // Wert dreifach abgleichen; eq = Vergleichsform
+    function pick(key, b, m, t, info, eq) {
+      eq = eq || J;
+      const sb = eq(b), sm = eq(m), st = eq(t);
+      if (sm === sb) return t;
+      if (st === sb || st === sm) return m;
+      conflicts.push(Object.assign({ key: key, a: m, b: t }, info));
+      return choices[key] === 'b' ? t : m;
+    }
+    const R = clone(mine);
+    base = base || {};
+
+    // Schuljahr, Stundenplan, OneDrive
+    ['calendar', 'timetable', 'onedrive'].forEach(function (k) {
+      R[k] = clone(pick('top:' + k, base[k], mine[k], theirs[k], { kind: k }));
+    });
+    // Kinder: Menge
+    R.children = mergeSet(base.children || [], mine.children || [], theirs.children || []);
+
+    // Krankheitseinträge nach Kennung
+    R.sick = mergeList(base.sick, mine.sick, theirs.sick, function (id, b, m, t) {
+      return clone(pick('sick:' + id, b, m, t, { kind: 'sick', date: (m || t).date }));
+    });
+
+    // Klassen
+    R.classes = mergeList(base.classes, mine.classes, theirs.classes, function (id, b, m, t) {
+      return mergeClass(b || { items: [], blocks: {}, slots: [] }, m, t);
+    });
+
+    function mergeClass(b, m, t) {
+      const c = clone(m);
+      const info = { cls: m.name };
+      c.name = pick('cls:' + m.id + ':name', b.name, m.name, t.name, Object.assign({ kind: 'name' }, info));
+      const cs = pick('cls:' + m.id + ':courses', coursesOf(b), coursesOf(m), coursesOf(t), Object.assign({ kind: 'courses' }, info));
+      c.courses = clone(cs); c.course = cs[0];
+      c.slots = clone(pick('cls:' + m.id + ':slots', b.slots, m.slots, t.slots, Object.assign({ kind: 'slots' }, info), function (x) { return J(slotsNorm(x)); }));
+      // Ausfälle je Termin
+      const bb = b.blocks || {}, mb = m.blocks || {}, tb = t.blocks || {};
+      const keys = {}; [bb, mb, tb].forEach(function (o) { Object.keys(o).forEach(function (k) { keys[k] = true; }); });
+      c.blocks = {};
+      Object.keys(keys).forEach(function (k) {
+        const v = pick('blk:' + m.id + ':' + k, bb[k], mb[k], tb[k], Object.assign({ kind: 'block', slot: k }, info));
+        if (v !== undefined && v !== null) c.blocks[k] = v;
+      });
+      c.items = mergeItems(m.id, b.items || [], m.items || [], t.items || [], info);
+      return c;
+    }
+
+    function mergeItems(cid, bi, mi, ti, info) {
+      const B = byId(bi), M = byId(mi), T = byId(ti);
+      const out = {};
+      const ids = {}; mi.concat(ti).forEach(function (x) { ids[x.id] = true; });
+      Object.keys(ids).forEach(function (id) {
+        const b = B[id], m = M[id], t = T[id];
+        const ctx = Object.assign({ id: id, thema: ((m || t || b).thema || (b && b.thema) || '') }, info);
+        if (m && t) {
+          const it = clone(m);
+          ITEM_FIELDS.forEach(function (f) {
+            const bv = b ? itemNorm(b)[f] : (f === 'pin' ? null : f === 'hl' ? {} : '');
+            it[f] = clone(pick('it:' + id + ':' + f, bv, itemNorm(m)[f], itemNorm(t)[f], Object.assign({ kind: 'field', field: f }, ctx)));
+          });
+          out[id] = it;
+        } else if (m) {
+          // auf der anderen Seite gelöscht: löschen, wenn hier unverändert; sonst behalten
+          if (b && J(itemNorm(b)) === J(itemNorm(m))) return;
+          out[id] = clone(m);
+        } else if (t) {
+          if (b && J(itemNorm(b)) === J(itemNorm(t))) return;
+          out[id] = clone(t);
+        }
+      });
+      // Reihenfolge: gemeinsame Stunden in der Reihenfolge der Seite, die umsortiert hat (sonst mine)
+      const common = function (list) { return list.map(function (x) { return x.id; }).filter(function (id) { return B[id] && M[id] && T[id]; }); };
+      const ob = common(bi), om = common(mi), ot = common(ti);
+      const first = J(om) === J(ob) && J(ot) !== J(ob) ? ti : mi;
+      const second = first === mi ? ti : mi;
+      const order = first.map(function (x) { return x.id; }).filter(function (id) { return out[id]; });
+      const placed = {}; order.forEach(function (id) { placed[id] = true; });
+      // neue Stunden der anderen Seite hinter ihren Vorgänger einfügen
+      let prev = null;
+      second.forEach(function (x) {
+        if (placed[x.id] || !out[x.id]) { if (placed[x.id]) prev = x.id; return; }
+        const at = prev === null ? 0 : order.indexOf(prev) + 1;
+        order.splice(at, 0, x.id); placed[x.id] = true; prev = x.id;
+      });
+      return order.map(function (id) { return out[id]; });
+    }
+
+    return { state: R, conflicts: conflicts };
+  }
+
+  function coursesOf(c) { return c && c.courses && c.courses.length ? c.courses : (c && c.course ? [c.course] : []); }
+  function mergeSet(b, m, t) {
+    const out = [];
+    m.concat(t).forEach(function (x) {
+      if (out.indexOf(x) >= 0) return;
+      const inB = b.indexOf(x) >= 0, inM = m.indexOf(x) >= 0, inT = t.indexOf(x) >= 0;
+      if (inB && (!inM || !inT)) return; // auf einer Seite entfernt
+      out.push(x);
+    });
+    return out;
+  }
+  // Liste mit Kennungen: beide vorhanden → fn; nur eine Seite → neu (behalten) oder auf der anderen gelöscht
+  function mergeList(bl, ml, tl, fn) {
+    const B = byId(bl), M = byId(ml), T = byId(tl);
+    const out = [], seen = {};
+    (ml || []).concat(tl || []).forEach(function (x) {
+      const id = x.id; if (seen[id]) return; seen[id] = true;
+      const b = B[id], m = M[id], t = T[id];
+      if (m && t) out.push(fn(id, b, m, t));
+      else if (m) { if (!b || J(b) !== J(m)) out.push(clone(m)); }
+      else if (t) { if (!b || J(b) !== J(t)) out.push(clone(t)); }
+    });
+    return out;
+  }
+
+  const api = { merge3: merge3, FIELD_NAMES: FIELD_NAMES };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.UplanerMerge = api;
+})(this);
+</script>
 <script>/* Speicherdatei: eine oder (am PC) mehrere Excel-Dateien (z. B. im OneDrive-Ordner) wird beim Öffnen geladen und nach jeder Änderung gespeichert.
    PC/Browser: File System Access API (Edge, Chrome). Android-App: Dateiauswahl des Systems (AndroidBridge.storage*). */
 (function (root) {
@@ -1670,8 +1837,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   // ---------- Synchronisierung ----------
   // App liefert: getBytes() -> Uint8Array (aktueller Stand als Excel), applyBytes(bytes) (Stand aus Datei übernehmen),
   // onStatus(status, text), askConflict({ files: [[Dateinamen je Stand]], local: bool }) -> Promise<Index | 'local' | null>
+  // optional: merge({ files: [{ bytes, names }], local }) -> true (zusammengeführt, App-Stand gesetzt) | 'cancel' | null (geht nicht);
+  //           setBase('applied' | 'written') merkt sich den gemeinsamen Stand für das nächste Zusammenführen
   // meta.cur = Prüfsumme des gültigen Stands, meta.hashes[id] = Prüfsumme, die zuletzt in Datei id stand (oder dort gelesen wurde).
-  let app = null, dev = null, meta = null, timer = null, busy = false, again = false;
+  let app = null, dev = null, meta = null, timer = null, busy = false, again = false, chooseWhole = false;
   function loadMeta() { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } }
   function saveMeta() { try { localStorage.setItem(SKEY, JSON.stringify(meta)); } catch (e) { /* egal */ } }
   function status(st, txt) { meta.status = st; if (app) app.onStatus(st, txt || ''); }
@@ -1721,6 +1890,19 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (!groups.length) src = meta.dirty ? 'local' : null;
       else if (groups.length === 1 && !meta.dirty) src = groups[0];
       else {
+        // zuerst stundenweise zusammenführen; nur wenn das nicht geht (z. B. Datei einer älteren Version), ganze Stände wählen
+        let merged = null;
+        if (app.merge && !chooseWhole) {
+          try { merged = await app.merge({ files: groups.map((g) => ({ bytes: g.b, names: g.rs.map((r) => r.t.name()) })), local: !!meta.dirty }); }
+          catch (e) { merged = null; }
+        }
+        if (merged === 'cancel') { status('err', 'Abgleich offen – nichts gespeichert. Zum erneuten Abgleich oben antippen.'); return; }
+        if (merged) {
+          await writeLocal(reads, errs);
+          if (missing.length) { status('ask', missing.map((t) => t.name()).join(', ')); return; }
+          if (errs.length) { status('err', errs.join(' · ')); return; }
+          status('ok', 'zusammengeführt'); return;
+        }
         const pick = await app.askConflict({ files: groups.map((g) => g.rs.map((r) => r.t.name())), local: !!meta.dirty });
         if (pick === 'local') src = 'local';
         else if (typeof pick === 'number' && groups[pick]) src = groups[pick];
@@ -1728,6 +1910,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       }
       if (src && src !== 'local') {
         await app.applyBytes(src.b);
+        if (app.setBase) app.setBase('applied');
         meta.cur = src.h; meta.dirty = false;
         for (const r of src.rs) meta.hashes[r.t.id] = r.h;
         saveMeta();
@@ -1757,7 +1940,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     try { bytes = await app.getBytes(); } catch (e) { errs.push('Stand konnte nicht erzeugt werden (' + errText(e) + ')'); return; }
     const h = hash(bytes);
     meta.cur = h; meta.dirty = false; saveMeta();
+    const n = errs.length;
     await copyTo(rs, bytes, h, errs);
+    if (app.setBase && errs.length - n < rs.length) app.setBase('written');
   }
   function changed() { // nach jeder Änderung in der App
     if (!meta) return;
@@ -1782,8 +1967,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (!bytes.length) { meta.dirty = true; saveMeta(); await syncNow(); return 'created'; }
     if (first) { meta.dirty = false; saveMeta(); await syncNow(); return 'loaded'; }
     if (hash(bytes) === meta.cur) { meta.hashes[id] = meta.cur; saveMeta(); await syncNow(); return 'same'; }
-    meta.dirty = true; saveMeta(); // → Rückfrage: Stand der neuen Datei oder bisheriger Stand
-    await syncNow({ userGesture: true });
+    meta.dirty = true; saveMeta(); // → Rückfrage: Stand der neuen Datei oder bisheriger Stand (ganz, nicht zusammenführen)
+    chooseWhole = true;
+    try { await syncNow({ userGesture: true }); } finally { chooseWhole = false; }
     return 'asked';
   }
   async function remove(id) {
@@ -2649,7 +2835,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   // ---------- Speicherdatei ----------
   const SY = () => window.UplanerSync;
+  const BASEKEY = 'uplaner-sync-base';
+  let pendingBase = null;
   async function wbBytes() {
+    pendingBase = JSON.stringify(S);
     const wb = IO.buildWorkbook(window.ExcelJS, S);
     return new Uint8Array(await wb.xlsx.writeBuffer());
   }
@@ -2657,13 +2846,121 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const wb = new window.ExcelJS.Workbook();
     await wb.xlsx.load(bytes);
     if (IO.detect(wb) !== 'app') throw new Error('Die Speicherdatei ist kein Backup dieser App. Den Stoffverteilungsplan bitte zuerst über „Excel einlesen“ laden und dann eine neue Speicherdatei anlegen.');
-    const ns = IO.importWorkbook(wb).state;
+    adoptState(IO.importWorkbook(wb).state);
+  }
+  function adoptState(ns) { // Stand aus Datei/Abgleich übernehmen, offenen Reiter behalten
     undoStack.push(JSON.stringify(S));
     ns.lastExport = S.lastExport || null;
     const cur = cls(V.tab);
     S = ns; save();
-    if (cur) { const m = S.classes.find((c) => c.name === cur.name); V.tab = m ? m.id : 'week'; }
+    if (cur) { const m = S.classes.find((c) => c.id === cur.id) || S.classes.find((c) => c.name === cur.name); V.tab = m ? m.id : 'week'; }
     if (!sheetOpen) render(); else renderTabs();
+  }
+  // gemeinsamer Stand des letzten Abgleichs (Grundlage für das stundenweise Zusammenführen)
+  function setBase(kind) {
+    try { localStorage.setItem(BASEKEY, kind === 'written' && pendingBase ? pendingBase : JSON.stringify(S)); } catch (e) { try { localStorage.removeItem(BASEKEY); } catch (e2) { /* egal */ } }
+  }
+  async function loadWb(bytes) {
+    const wb = new window.ExcelJS.Workbook();
+    await wb.xlsx.load(bytes);
+    return IO.detect(wb) === 'app' ? IO.importWorkbook(wb) : null;
+  }
+  async function viaExcel(st) { // so vergleichbar machen, wie es aus einer Datei käme
+    const wb = IO.buildWorkbook(window.ExcelJS, st);
+    return loadWb(new Uint8Array(await wb.xlsx.writeBuffer()));
+  }
+  async function mergeFiles(opts) {
+    const MG = window.UplanerMerge;
+    let baseS = null;
+    try { baseS = JSON.parse(localStorage.getItem(BASEKEY)); } catch (e) { baseS = null; }
+    if (!MG || !baseS) return null;
+    const base = await viaExcel(baseS);
+    if (!base || !base.hasIds) return null;
+    const sides = [];
+    if (opts.local) { const r = await viaExcel(S); if (!r || !r.hasIds) return null; sides.push({ st: r.state, name: 'diesem Gerät' }); }
+    for (const f of opts.files) {
+      const r = await loadWb(f.bytes);
+      if (!r || !r.hasIds) return null; // Datei einer älteren Version: ganze Stände wählen
+      sides.push({ st: r.state, name: f.names.join(' / ') });
+    }
+    if (sides.length < 2) return null;
+    const run = (choices) => {
+      let R = sides[0].st, aName = sides[0].name;
+      const all = [];
+      for (let i = 1; i < sides.length; i++) {
+        const res = MG.merge3(base.state, R, sides[i].st, choices);
+        res.conflicts.forEach((c) => { c.aName = aName; c.bName = sides[i].name; });
+        all.push(...res.conflicts);
+        R = res.state; aName = 'dem zusammengeführten Stand';
+      }
+      return { R: R, all: all };
+    };
+    let res = run({});
+    const n = res.all.length;
+    if (n) {
+      const ch = await askMerge(res.all, res.R);
+      if (!ch) return 'cancel';
+      res = run(ch);
+    }
+    adoptState(res.R);
+    toast('Änderungen von ' + sides.map((x) => x.name).join(' und ') + ' zusammengeführt' + (n ? ' (' + n + ' Rückfrage' + (n > 1 ? 'n' : '') + ')' : ''));
+    return true;
+  }
+  function conflictLabel(c, R) {
+    const F = window.UplanerMerge.FIELD_NAMES;
+    const parts = [];
+    if (c.cls) parts.push(esc(c.cls));
+    if (c.kind === 'field') {
+      const k = R.classes.find((x) => x.name === c.cls);
+      if (k) { const row = C.layout(R, k).rows.find((r) => (r.item && r.item.id === c.id) || (r.conflict && r.conflict.id === c.id)); if (row && row.slot.date) parts.push(dlabel(row.slot.date)); }
+      if (c.thema) parts.push('„' + esc(c.thema.length > 40 ? c.thema.slice(0, 40) + '…' : c.thema) + '“');
+      parts.push('<b>' + F[c.field] + '</b>');
+    } else if (c.kind === 'block') { const d = String(c.slot || '').split('#')[0]; parts.push(d ? dlabel(d) : ''); parts.push('<b>' + F.block + '</b>'); }
+    else if (c.kind === 'sick') { parts.push('<b>' + F.sick + '</b>'); if (c.date) parts.push(dlabel(c.date)); }
+    else parts.push('<b>' + (F[c.kind] || c.kind) + '</b>');
+    return parts.filter(Boolean).join(' · ');
+  }
+  function conflictValue(c, v) {
+    if (c.kind === 'field') {
+      if (c.field === 'color') return v && C.COLORS[v] ? C.COLORS[v].short : '(kein Status)';
+      if (c.field === 'pin') return v ? 'fest am ' + dlabel(String(v).split('#')[0]) : '(nicht fest)';
+      if (c.field === 'hl') return v && Object.keys(v).length ? Object.keys(v).map((k) => C.FIELD_LABELS[k] || k).join(', ') + ' hervorgehoben' : '(keine)';
+      return v ? esc(String(v).length > 160 ? String(v).slice(0, 160) + '…' : String(v)) : '(leer)';
+    }
+    if (c.kind === 'block') return v === undefined || v === null ? '(findet statt)' : 'entfällt: ' + esc(v || 'entfällt');
+    if (c.kind === 'sick') return v ? esc(C.sickReason(v)) + (v.scope === 'day' ? ', ganzer Tag' : ', einzelne Stunden') : '(gelöscht)';
+    if (c.kind === 'name' || c.kind === 'courses') return esc(Array.isArray(v) ? v.join(', ') : String(v || '(leer)'));
+    return 'diese Fassung';
+  }
+  // Rückfrage nur für Felder, die auf beiden Seiten unterschiedlich geändert wurden
+  function askMerge(list, R) {
+    return new Promise((res) => {
+      let done = false;
+      const ch = {};
+      const fin = (v) => { if (done) return; done = true; closeSheet(); res(v); };
+      const A = list[0].aName, B = list[0].bName;
+      let h = '<div class="sheethead"><div><b>Zusammenführen: ' + list.length + ' Rückfrage' + (list.length > 1 ? 'n' : '') + '</b></div><button class="x" data-close>×</button></div>';
+      h += '<p class="small">Alle anderen Änderungen beider Seiten werden automatisch übernommen. Nur hier wurde dasselbe Feld unterschiedlich geändert – tippe an, welche Fassung gilt.</p>';
+      h += '<div class="btnrow"><button class="btn small" id="mgAllA">Alle von ' + esc(A) + '</button><button class="btn small" id="mgAllB">Alle von ' + esc(B) + '</button></div>';
+      list.forEach((c, i) => {
+        h += '<div class="mgrow"><div class="mglab">' + conflictLabel(c, R) + '</div>' +
+          '<button class="mgopt" data-i="' + i + '" data-v="a"><span class="mgsrc">von ' + esc(c.aName) + '</span>' + conflictValue(c, c.a) + '</button>' +
+          '<button class="mgopt" data-i="' + i + '" data-v="b"><span class="mgsrc">von ' + esc(c.bName) + '</span>' + conflictValue(c, c.b) + '</button></div>';
+      });
+      h += '<div class="btnrow col"><button class="btn primary" id="mgOk" disabled>Übernehmen</button><button class="btn ghost" id="mgExp">Erst Excel exportieren (Sicherung)</button></div>';
+      openSheet(h, (b) => {
+        const upd = () => {
+          b.querySelectorAll('.mgopt').forEach((x) => x.classList.toggle('sel', ch[list[+x.dataset.i].key] === x.dataset.v));
+          $('#mgOk', b).disabled = list.some((c) => !ch[c.key]);
+        };
+        b.querySelector('[data-close]').onclick = () => fin(null);
+        b.querySelectorAll('.mgopt').forEach((x) => { x.onclick = () => { ch[list[+x.dataset.i].key] = x.dataset.v; upd(); }; });
+        $('#mgAllA', b).onclick = () => { list.forEach((c) => { ch[c.key] = 'a'; }); upd(); };
+        $('#mgAllB', b).onclick = () => { list.forEach((c) => { ch[c.key] = 'b'; }); upd(); };
+        $('#mgOk', b).onclick = () => fin(ch);
+        $('#mgExp', b).onclick = () => { exportExcel(); };
+      });
+    });
   }
   let lastSyncErr = '';
   function syncStatus(st, txt) {
@@ -2721,7 +3018,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     h += '<h3>So funktioniert es</h3><ul class="small"><li>Beim Öffnen der App wird die Datei gelesen. Hat sie sich geändert (anderes Gerät oder Excel), wird ihr Stand übernommen.</li>' +
       '<li>Jede Änderung wird nach etwa 2 Sekunden in die Datei geschrieben.</li>' +
-      '<li>Wurde auf beiden Seiten geändert, fragt die App, welcher Stand gelten soll.</li>' +
+      '<li>Wurde auf beiden Seiten geändert, führt die App die Änderungen <b>stundenweise zusammen</b>. Nachgefragt wird nur, wenn dasselbe Feld derselben Stunde auf beiden Seiten unterschiedlich geändert wurde. (Stammt eine Datei noch von einer älteren App-Version, wählst du einmalig einen ganzen Stand.)</li>' +
       (kind === 'PC' ? '<li><b>Mehrere Dateien:</b> Ändert ein Gerät die eine Datei (z. B. das Handy die pCloud-Datei), übernimmt der PC diesen Stand beim nächsten Abgleich und schreibt ihn in alle anderen Dateien. Das passiert nur, solange die App am PC geöffnet ist – und beim Öffnen sowie beim Zurückkehren in das Fenster.</li>' +
         '<li>Am PC fragt der Browser beim Öffnen meist einmal je Datei nach Erlaubnis: oben auf „☁ laden“ tippen und „Bei jedem Besuch zulassen“ wählen.</li><li>Ist eine Datei gerade in Excel geöffnet, kann die App sie nicht speichern. Excel dann schließen.</li>'
         : '<li>Warte nach Änderungen auf einem anderen Gerät kurz, bis die Cloud die Datei abgeglichen hat. Beim Zurückkehren in die App wird neu abgeglichen.</li>') +
@@ -2832,12 +3129,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.6';
+  const VERSION = '1.7';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;
     if (SY()) {
-      SY().init({ getBytes: wbBytes, applyBytes: applyFileBytes, onStatus: syncStatus, askConflict: askConflict });
+      SY().init({ getBytes: wbBytes, applyBytes: applyFileBytes, onStatus: syncStatus, askConflict: askConflict, merge: mergeFiles, setBase: setBase });
       $('#syncSt').onclick = () => { const I = SY().info(); if (I.status === 'ask' || I.status === 'err') SY().syncNow({ userGesture: true }); else openStorage(); };
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') SY().syncNow(); });
     }

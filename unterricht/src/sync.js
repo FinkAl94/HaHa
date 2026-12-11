@@ -101,8 +101,10 @@
   // ---------- Synchronisierung ----------
   // App liefert: getBytes() -> Uint8Array (aktueller Stand als Excel), applyBytes(bytes) (Stand aus Datei übernehmen),
   // onStatus(status, text), askConflict({ files: [[Dateinamen je Stand]], local: bool }) -> Promise<Index | 'local' | null>
+  // optional: merge({ files: [{ bytes, names }], local }) -> true (zusammengeführt, App-Stand gesetzt) | 'cancel' | null (geht nicht);
+  //           setBase('applied' | 'written') merkt sich den gemeinsamen Stand für das nächste Zusammenführen
   // meta.cur = Prüfsumme des gültigen Stands, meta.hashes[id] = Prüfsumme, die zuletzt in Datei id stand (oder dort gelesen wurde).
-  let app = null, dev = null, meta = null, timer = null, busy = false, again = false;
+  let app = null, dev = null, meta = null, timer = null, busy = false, again = false, chooseWhole = false;
   function loadMeta() { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } }
   function saveMeta() { try { localStorage.setItem(SKEY, JSON.stringify(meta)); } catch (e) { /* egal */ } }
   function status(st, txt) { meta.status = st; if (app) app.onStatus(st, txt || ''); }
@@ -152,6 +154,19 @@
       if (!groups.length) src = meta.dirty ? 'local' : null;
       else if (groups.length === 1 && !meta.dirty) src = groups[0];
       else {
+        // zuerst stundenweise zusammenführen; nur wenn das nicht geht (z. B. Datei einer älteren Version), ganze Stände wählen
+        let merged = null;
+        if (app.merge && !chooseWhole) {
+          try { merged = await app.merge({ files: groups.map((g) => ({ bytes: g.b, names: g.rs.map((r) => r.t.name()) })), local: !!meta.dirty }); }
+          catch (e) { merged = null; }
+        }
+        if (merged === 'cancel') { status('err', 'Abgleich offen – nichts gespeichert. Zum erneuten Abgleich oben antippen.'); return; }
+        if (merged) {
+          await writeLocal(reads, errs);
+          if (missing.length) { status('ask', missing.map((t) => t.name()).join(', ')); return; }
+          if (errs.length) { status('err', errs.join(' · ')); return; }
+          status('ok', 'zusammengeführt'); return;
+        }
         const pick = await app.askConflict({ files: groups.map((g) => g.rs.map((r) => r.t.name())), local: !!meta.dirty });
         if (pick === 'local') src = 'local';
         else if (typeof pick === 'number' && groups[pick]) src = groups[pick];
@@ -159,6 +174,7 @@
       }
       if (src && src !== 'local') {
         await app.applyBytes(src.b);
+        if (app.setBase) app.setBase('applied');
         meta.cur = src.h; meta.dirty = false;
         for (const r of src.rs) meta.hashes[r.t.id] = r.h;
         saveMeta();
@@ -188,7 +204,9 @@
     try { bytes = await app.getBytes(); } catch (e) { errs.push('Stand konnte nicht erzeugt werden (' + errText(e) + ')'); return; }
     const h = hash(bytes);
     meta.cur = h; meta.dirty = false; saveMeta();
+    const n = errs.length;
     await copyTo(rs, bytes, h, errs);
+    if (app.setBase && errs.length - n < rs.length) app.setBase('written');
   }
   function changed() { // nach jeder Änderung in der App
     if (!meta) return;
@@ -213,8 +231,9 @@
     if (!bytes.length) { meta.dirty = true; saveMeta(); await syncNow(); return 'created'; }
     if (first) { meta.dirty = false; saveMeta(); await syncNow(); return 'loaded'; }
     if (hash(bytes) === meta.cur) { meta.hashes[id] = meta.cur; saveMeta(); await syncNow(); return 'same'; }
-    meta.dirty = true; saveMeta(); // → Rückfrage: Stand der neuen Datei oder bisheriger Stand
-    await syncNow({ userGesture: true });
+    meta.dirty = true; saveMeta(); // → Rückfrage: Stand der neuen Datei oder bisheriger Stand (ganz, nicht zusammenführen)
+    chooseWhole = true;
+    try { await syncNow({ userGesture: true }); } finally { chooseWhole = false; }
     return 'asked';
   }
   async function remove(id) {
