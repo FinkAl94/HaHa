@@ -1037,7 +1037,7 @@
   let lastSyncErr = '';
   function syncStatus(st, txt) {
     const el = $('#syncSt'); if (!el) return;
-    const map = { ok: ['☁', 'Speicherdatei: ' + txt], busy: ['⟳', txt], err: ['⚠', txt], ask: ['☁ laden', 'Speicherdatei „' + txt + '“ laden – zum Freigeben antippen'], off: ['', ''], na: ['', ''] };
+    const map = { pending: ['☁•', txt], ok: ['☁', 'Speicherdatei: ' + txt], busy: ['⟳', txt], err: ['⚠', txt], ask: ['☁ laden', 'Speicherdatei „' + txt + '“ laden – zum Freigeben antippen'], off: ['', ''], na: ['', ''] };
     const m = map[st] || ['', ''];
     el.textContent = m[0]; el.title = m[1]; el.className = 'syncst s-' + st;
     el.hidden = !m[0];
@@ -1089,7 +1089,7 @@
       h += '<div class="btnrow col"><button class="btn primary" id="stNew">Neue Speicherdatei anlegen (mit dem aktuellen Stand)</button><button class="btn" id="stOpen">Vorhandene Speicherdatei wählen (Stand wird geladen)</button></div>';
     }
     h += '<h3>So funktioniert es</h3><ul class="small"><li>Beim Öffnen der App wird die Datei gelesen. Hat sie sich geändert (anderes Gerät oder Excel), wird ihr Stand übernommen.</li>' +
-      '<li>Jede Änderung wird nach etwa 2 Sekunden in die Datei geschrieben.</li>' +
+      '<li>Änderungen werden gesammelt und 15 Sekunden nach der letzten Änderung gespeichert, außerdem sofort beim Verlassen der App. Oben zeigt ☁• an, dass noch etwas offen ist – antippen speichert sofort. (Häufiges Speichern führt in pCloud/OneDrive zu Konfliktkopien.)</li>' +
       '<li>Wurde auf beiden Seiten geändert, führt die App die Änderungen <b>stundenweise zusammen</b>. Nachgefragt wird nur, wenn dasselbe Feld derselben Stunde auf beiden Seiten unterschiedlich geändert wurde. (Stammt eine Datei noch von einer älteren App-Version, wählst du einmalig einen ganzen Stand.)</li>' +
       (kind === 'PC' ? '<li><b>Mehrere Dateien:</b> Ändert ein Gerät die eine Datei (z. B. das Handy die pCloud-Datei), übernimmt der PC diesen Stand beim nächsten Abgleich und schreibt ihn in alle anderen Dateien. Das passiert nur, solange die App am PC geöffnet ist – und beim Öffnen sowie beim Zurückkehren in das Fenster.</li>' +
         '<li>Am PC fragt der Browser beim Öffnen meist einmal je Datei nach Erlaubnis: oben auf „☁ laden“ tippen und „Bei jedem Besuch zulassen“ wählen.</li><li>Ist eine Datei gerade in Excel geöffnet, kann die App sie nicht speichern. Excel dann schließen.</li>'
@@ -1201,13 +1201,13 @@
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.8';
+  const VERSION = '1.9';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;
     if (SY()) {
       SY().init({ getBytes: wbBytes, applyBytes: applyFileBytes, onStatus: syncStatus, askConflict: askConflict, merge: mergeFiles, setBase: setBase });
-      $('#syncSt').onclick = () => { const I = SY().info(); if (I.status === 'ask' || I.status === 'err') SY().syncNow({ userGesture: true }); else openStorage(); };
+      $('#syncSt').onclick = () => { const I = SY().info(); if (I.status === 'ask' || I.status === 'err' || I.status === 'pending') SY().syncNow({ userGesture: true }); else openStorage(); };
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') SY().syncNow(); });
     }
     let lastGrid = useGrid();

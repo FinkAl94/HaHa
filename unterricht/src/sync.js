@@ -4,6 +4,9 @@
   'use strict';
   const SKEY = 'uplaner-sync-v1';
   const DBN = 'uplaner-sync', STN = 'h';
+  // Cloud-Ordner (pCloud, OneDrive) erzeugen Konfliktkopien, wenn eine Datei in kurzer Folge geändert wird:
+  // darum erst nach einer Ruhepause schreiben und fremde Änderungen erst übernehmen, wenn die Datei fertig übertragen ist.
+  const cfg = { delay: 15000, settle: 3000, retry: 5000 };
 
   // ---------- kleine Helfer ----------
   function hash(bytes) { // FNV-1a 32 Bit + Länge: erkennt jede Änderung der Datei
@@ -114,6 +117,10 @@
     app = a; meta = loadMeta();
     if (!meta.hashes) meta.hashes = {};
     dev = AND.ok() ? AND : PC.ok() ? PC : null;
+    // beim Verlassen sofort speichern
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && meta.on && meta.dirty) { clearTimeout(timer); syncNow(); } });
+    root.addEventListener('pagehide', () => { if (meta.on && meta.dirty) syncNow(); });
+    root.addEventListener('beforeunload', (e) => { if (meta.on && (meta.dirty || busy)) { syncNow(); e.preventDefault(); e.returnValue = ''; return ''; } });
     if (!dev || !meta.on) { status(dev ? 'off' : 'na'); return; }
     if (!(await dev.restore())) { meta.on = false; saveMeta(); status('off'); return; }
     if (meta.hash !== undefined) { // Übernahme aus Version 1.4/1.5 (eine Datei)
@@ -147,7 +154,17 @@
     }
     if (reads.length) {
       // geändert = Datei enthält etwas anderes als das, was diese App zuletzt dort gesehen oder hineingeschrieben hat
-      const changed = reads.filter((r) => r.b.length && r.h !== meta.hashes[r.t.id]);
+      let changed = reads.filter((r) => r.b.length && r.h !== meta.hashes[r.t.id]);
+      if (changed.length) {
+        // erst übernehmen, wenn sich die Datei nicht mehr ändert (Cloud noch beim Übertragen?)
+        await new Promise((res) => setTimeout(res, cfg.settle));
+        let moving = false;
+        for (const r of changed) {
+          try { const b2 = await r.t.read(); const h2 = hash(b2); if (h2 !== r.h) { moving = true; r.b = b2; r.h = h2; } } catch (e) { moving = true; }
+        }
+        if (moving) { status('busy', 'Datei wird gerade von der Cloud übertragen – neuer Versuch gleich'); setTimeout(() => syncNow(), cfg.retry); return; }
+        changed = reads.filter((r) => r.b.length && r.h !== meta.hashes[r.t.id]);
+      }
       const groups = [];
       for (const r of changed) { const g = groups.find((x) => x.h === r.h); if (g) g.rs.push(r); else groups.push({ h: r.h, b: r.b, rs: [r] }); }
       let src = null; // null: nichts übernehmen, 'local': Stand dieses Geräts, sonst eine Gruppe
@@ -212,7 +229,8 @@
     if (!meta) return;
     meta.dirty = true; saveMeta();
     if (!meta.on) return;
-    clearTimeout(timer); timer = setTimeout(() => syncNow(), 1500);
+    if (!busy) status('pending', 'Änderungen werden in ' + Math.round(cfg.delay / 1000) + ' s gespeichert – antippen speichert sofort');
+    clearTimeout(timer); timer = setTimeout(() => syncNow(), cfg.delay);
   }
   // Verbinden: erste Datei → vorhandene laden oder neue mit aktuellem Stand anlegen.
   // Weitere Datei (nur PC) → neue bekommt den aktuellen Stand; bei einer vorhandenen mit anderem Inhalt fragt die App, welcher Stand gilt.
@@ -249,5 +267,5 @@
     return { available: !!dev, kind: dev ? dev.kind : null, multi: !!(dev && dev.multi), on: !!(meta && meta.on), files: files, name: files.map((f) => f.name).join(', '), saved: meta && meta.saved, status: meta && meta.status };
   }
 
-  root.UplanerSync = { init: init, syncNow: syncNow, changed: changed, connect: connect, remove: remove, disconnect: disconnect, info: info, _hash: hash, _pc: PC };
+  root.UplanerSync = { init: init, syncNow: syncNow, changed: changed, connect: connect, remove: remove, disconnect: disconnect, info: info, cfg: cfg, _hash: hash, _pc: PC };
 })(this);
