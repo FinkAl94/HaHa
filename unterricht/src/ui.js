@@ -85,8 +85,37 @@
   window.addEventListener('popstate', () => { if (sheetOpen) closeSheet(true); });
   window.uplanerBack = function () { if (sheetOpen) { closeSheet(); return true; } return false; };
 
+  // ---------- Retrieval Practice und Hausaufgaben (je Klasse, pro Darstellung zwischengespeichert) ----------
+  let rpCache = {};
+  function rpInfo(c, L) {
+    if (!rpCache[c.id]) rpCache[c.id] = C.rpSchedule(S, c, L || C.layout(S, c));
+    return rpCache[c.id];
+  }
+  const rpName = (it) => (it.thema || (it.rp && it.rp.tg) || 'ohne Thema');
+  // Aufgaben erstellen, Testgrundlage einlesen und Board nur am PC; auf dem Handy (Android/APK) wird nur angezeigt
+  const RP_EDIT = !/Android/i.test(navigator.userAgent);
+  // fällige Wiederholungen dieser Stunde (nur in der ersten Stunde des Tages)
+  function rpDue(c, r) {
+    if (!r || r.type !== 'lesson' || r.blocked) return [];
+    const I = rpInfo(c);
+    return I.first[r.slot.date] === r.slot.key ? (I.due[r.slot.date] || []) : [];
+  }
+  // Ü-Stunde: Brain Dump zu den geübten Themen (statt der Abrufaufgaben)
+  function rpBrain(c, r) {
+    const it = r && r.item;
+    if (!it || r.type !== 'lesson' || r.blocked || (r.slot.n || 1) > 1 || C.rpType(it) !== 'U') return '';
+    const cv = ((it.rp && it.rp.covers) || []).map((id) => c.items.find((x) => x.id === id)).filter(Boolean);
+    return cv.length ? '<div class="rpline">🧠 <b>Brain Dump:</b> ' + cv.map((x) => esc(rpName(x))).join(', ') + '</div>' : '';
+  }
+  function rpLine(c, r) {
+    const d = rpDue(c, r);
+    return (d.length ? '<div class="rpline">🔁 <b>Wiederholung:</b> ' + d.map((x) => esc(rpName(x.item)) + ' (' + x.nr + '.)').join(', ') + '</div>' : '') + rpBrain(c, r);
+  }
+  const isHw = (c, r) => r && r.type === 'lesson' && !r.blocked && !!rpInfo(c).hw[r.slot.key];
+
   // ---------- Rendering ----------
   function render() {
+    rpCache = {};
     renderTabs();
     const main = $('#main');
     main.classList.remove('wide');
@@ -130,12 +159,19 @@
       if (r.conflict) h += '<div class="warn">⚠ Prüfung „' + esc(r.conflict.thema || 'ohne Titel') + '“ liegt auf diesem Termin – bitte verlegen</div>';
     } else if (it && !C.itemEmpty(it)) {
       if (withClass && it.seq) h += '<div class="seqmini">' + mk(it, 'seq') + '</div>';
-      h += '<div class="thema">' + (it.thema ? mk(it, 'thema') : '<span class="muted">' + (s.n > 1 ? '↳ Fortsetzung' : '(ohne Thema)') + '</span>') + (it.pin ? ' <span class="pin">fest</span>' : '') + '</div>';
-      h += fieldLines(it);
-    } else h += '<div class="thema muted">' + (s.n > 1 && it ? '↳ Fortsetzung' : '–') + '</div>';
+      h += '<div class="thema">' + (it.thema ? mk(it, 'thema') : '<span class="muted">' + (s.n > 1 ? '↳ Fortsetzung' : '(ohne Thema)') + '</span>') + (it.pin ? ' <span class="pin">fest</span>' : '') + rpTag(it) + '</div>';
+      h += fieldLines(it, isHw(c, r));
+    } else { h += '<div class="thema muted">' + (s.n > 1 && it ? '↳ Fortsetzung' : '–') + '</div>'; if (isHw(c, r)) h += hwOnly(); }
+    if (!r.blocked) h += rpLine(c, r);
     h += '</div></div>';
     return h;
   }
+  // Stundentyp als kleines Kennzeichen hinter dem Thema
+  function rpTag(it) {
+    const t = C.rpType(it);
+    return t ? ' <span class="rptag" title="' + (t === 'E' ? 'E-Stunde mit Testgrundlage' : t === 'U' ? 'Übungsstunde' : 'Checkpoint') + '">' + (t === 'U' ? 'Ü' : t) + '</span>' : '';
+  }
+  const hwOnly = () => '<div class="hwline"><span class="flab">Material:</span> Hausaufgaben</div>';
 
   // kompakte Karte für die Wochentabelle
   function gridCard(c, r) {
@@ -146,9 +182,10 @@
       h += '<div class="thema">entfällt' + (r.blocked.reason ? ' – ' + esc(r.blocked.reason) : '') + '</div>';
       if (r.conflict) h += '<div class="warn">⚠ Prüfung „' + esc(r.conflict.thema || 'ohne Titel') + '“ verlegen</div>';
     } else if (it && !C.itemEmpty(it)) {
-      h += '<div class="thema">' + (it.thema ? mk(it, 'thema') : '<span class="muted">' + (s.n > 1 ? '↳ Fortsetzung' : '(ohne Thema)') + '</span>') + '</div>';
-      h += fieldLines(it);
-    } else h += '<div class="thema muted">' + (s.n > 1 && it ? '↳ Fortsetzung' : '–') + '</div>';
+      h += '<div class="thema">' + (it.thema ? mk(it, 'thema') : '<span class="muted">' + (s.n > 1 ? '↳ Fortsetzung' : '(ohne Thema)') + '</span>') + rpTag(it) + '</div>';
+      h += fieldLines(it, isHw(c, r));
+    } else { h += '<div class="thema muted">' + (s.n > 1 && it ? '↳ Fortsetzung' : '–') + '</div>'; if (isHw(c, r)) h += hwOnly(); }
+    if (!r.blocked) h += rpLine(c, r);
     return h + '</div>';
   }
 
@@ -158,10 +195,10 @@
     const h = it.hl && it.hl[k];
     return h && C.HL[h] ? '<mark class="hl hl-' + h + '">' + t + '</mark>' : t;
   }
-  function fieldLines(it) {
+  function fieldLines(it, hw) {
     let h = '';
     if (it.todo) h += '<div class="todo">☐ ' + mk(it, 'todo') + '</div>';
-    if (it.material) h += '<div class="material"><span class="flab">Material:</span> ' + mk(it, 'material') + '</div>';
+    if (it.material || hw) h += '<div class="material"><span class="flab">Material:</span> ' + (hw ? 'Hausaufgaben' + (it.material ? '\n' : '') : '') + mk(it, 'material') + '</div>';
     if (it.notes) h += '<div class="notes">' + mk(it, 'notes') + '</div>';
     if (it.links) h += '<div class="links">' + linksHtml(it) + '</div>';
     return h;
@@ -250,9 +287,9 @@
         } else if (it && !C.itemEmpty(it)) {
           const newSeq = it.seq && it.seq !== lastSeq; if (it.seq) lastSeq = it.seq;
           h += '<td class="cq">' + (newSeq ? mk(it, 'seq') : (it.seq ? '<span class="muted">〃</span>' : '')) + '</td>' +
-            '<td class="ct">' + (it.thema ? mk(it, 'thema') : '<span class="muted">' + (s1.n > 1 ? '↳ Fortsetzung' : '') + '</span>') + (it.pin ? ' <span class="pin">fest</span>' : '') + '</td>' +
-            '<td>' + mk(it, 'todo') + '</td><td>' + mk(it, 'material') + '</td><td class="cn">' + mk(it, 'notes') + '</td><td class="cl"><div class="links">' + linksHtml(it) + '</div></td>';
-        } else h += '<td></td><td class="ct muted">' + (s1.n > 1 && it ? '↳ Fortsetzung' : '–') + '</td><td></td><td></td><td></td><td></td>';
+            '<td class="ct">' + (it.thema ? mk(it, 'thema') : '<span class="muted">' + (s1.n > 1 ? '↳ Fortsetzung' : '') + '</span>') + (it.pin ? ' <span class="pin">fest</span>' : '') + rpTag(it) + rpLine(c, r) + '</td>' +
+            '<td>' + mk(it, 'todo') + '</td><td>' + (isHw(c, r) ? 'Hausaufgaben' + (it.material ? '<br>' : '') : '') + mk(it, 'material') + '</td><td class="cn">' + mk(it, 'notes') + '</td><td class="cl"><div class="links">' + linksHtml(it) + '</div></td>';
+        } else h += '<td></td><td class="ct muted">' + (s1.n > 1 && it ? '↳ Fortsetzung' : '–') + rpLine(c, r) + '</td><td></td><td>' + (isHw(c, r) ? 'Hausaufgaben' : '') + '</td><td></td><td></td>';
         h += '</tr>';
       });
       const over = L.overflow.filter((i) => !C.itemEmpty(i));
@@ -432,10 +469,18 @@
     }
     const it = r.item || C.newItem();
     let color = it.color || '';
+    const RI = C.rpSchedule(S, c, L);
+    const dueHere = RI.first[s.date] === s.key ? (RI.due[s.date] || []) : [];
+    let rp = JSON.parse(JSON.stringify(C.rpClean(it.rp) || { typ: '' }));
     const seqs = []; c.items.forEach((x) => { if (x.seq && seqs.indexOf(x.seq) < 0) seqs.push(x.seq); });
     h += '<div class="chiprow" id="colors">' + CHIPS.map((p) => '<button class="cchip c-' + (p[0] || 'none') + (p[0] === color ? ' sel' : '') + '" data-col="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>';
     h += '<div id="redBox" class="hidden"><label>Grund für den Ausfall (optional)</label><input id="fReason" placeholder="z. B. Wandertag, Fortbildung"><p class="small muted">Der Inhalt dieser Stunde rutscht in die nächste freie Stunde, alle folgenden ebenso. Prüfungen bleiben stehen.</p></div>';
     h += '<div id="pinBox" class="' + (it.pin ? '' : 'hidden') + '"><label>Termin der Prüfung</label>' + (it.pin ? pinSelect(c, L, it, s.key) : '') + '</div>';
+    if (dueHere.length) {
+      h += '<div class="rpbox"><h4>🔁 Retrieval Practice in dieser Stunde (ca. 15 Min.)</h4><ul>' + dueHere.map((x) => '<li>' + esc(rpName(x.item)) + ' – ' + x.nr + '. Wiederholung (' + C.RP_KIND[x.nr] + ')' + (x.item.rp && x.item.rp.tasks && x.item.rp.tasks.length ? '' : ' <span class="muted">(keine Aufgaben hinterlegt)</span>') + '</li>').join('') + '</ul>' +
+        (RP_EDIT ? '<button class="btn primary" id="bRP">Retrieval Practice erstellen</button>' : '<p class="small muted">Aufgaben erstellen und zeigen: in der PC-Version.</p>') + '</div>';
+    }
+    if (RI.hw[s.key]) h += '<p class="small muted">Material: Hausaufgaben (automatisch in der ersten Stunde der Woche)</p>';
     const hl = Object.assign({}, it.hl || {});
     h += fieldBlock(it, 'seq', '<input id="f-seq" list="seqList" value="' + esc(it.seq) + '"><datalist id="seqList">' + seqs.map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist>');
     h += fieldBlock(it, 'thema', '<input id="f-thema" value="' + esc(it.thema) + '">');
@@ -446,6 +491,7 @@
       '<div id="linkPrev" class="links">' + (it.links ? linksHtml(it) : '') + '</div>' +
       '<p class="small muted">Je Zeile ein Ordner oder eine Datei (im Explorer: Rechtsklick → „Als Pfad kopieren“, dann hier einfügen) oder eine Webadresse. Optional mit Bezeichnung: „AB Terme | …“. Pfade in deinem OneDrive werden beim Speichern zu „OneDrive: …“ – sie funktionieren dann auf jedem PC und am Handy (Menü → OneDrive).</p>';
     h += '<p class="small muted">Die Punkte neben einem Feld markieren dieses Feld farbig (Rot, Grün, Gelb, Blau, Violett), unabhängig vom Status der Stunde.</p>';
+    h += '<details class="rpset"' + (rp.typ || (rp.tasks && rp.tasks.length) ? ' open' : '') + '><summary>Retrieval Practice: Stundentyp und Testgrundlage</summary><div id="rpEdit"></div></details>';
     h += '<div class="btnrow"><button class="btn primary" id="bSave">Speichern</button></div>';
     h += '<details class="more"><summary>Stunden verschieben</summary><div class="btnrow col">' +
       '<button class="btn" id="bInsert">Leere Stunde davor einfügen (alles ab hier rutscht nach hinten)</button>' +
@@ -460,6 +506,44 @@
       });
       bindPinSelect(b, c, it.pin ? it : null);
       $('#f-links', b).oninput = (e) => { $('#linkPrev', b).innerHTML = linksHtml({ links: e.target.value }); };
+      const brp = $('#bRP', b); if (brp) brp.onclick = () => { closeSheet(); openRPBoard(c, dueHere, s.date); };
+      // E-Stunden dieser Klasse bis zu diesem Tag (für Ü/C)
+      const eList = [];
+      L.rows.forEach((x) => { if (x.type === 'lesson' && !x.blocked && x.item && x.item !== r.item && x.slot.date <= s.date && C.rpType(x.item) === 'E' && !eList.some((e) => e.it === x.item)) eList.push({ it: x.item, date: x.slot.date }); });
+      const drawRP = () => {
+        const typ = rp.typ || (rp.tasks && rp.tasks.length ? 'E' : '');
+        let o = '<div class="seg" id="rpTyp">' + [['', '–'], ['E', 'E (neues Thema)'], ['U', 'Ü (Übung)'], ['C', 'C (Checkpoint)']].map((p) => '<button type="button" data-t="' + p[0] + '"' + (p[0] === (rp.typ || '') ? ' class="sel"' : '') + '>' + p[1] + '</button>').join('') + '</div>';
+        if (typ === 'U' || typ === 'C') {
+          o += '<p class="small">Welche E-Stunden werden hier geübt? Für diese Themen zählt die Stunde nicht mit, ihre Wiederholungen rutschen eine Stunde nach hinten.' + (typ === 'U' ? ' Am Stundenanfang gibt es einen Brain Dump zu diesen Themen; Abrufaufgaben gibt es in Ü-Stunden nicht (fällige Wiederholungen rücken auf die nächste Stunde).' : '') + '</p>';
+          o += eList.length ? eList.slice().reverse().map((e) => '<label class="check"><input type="checkbox" data-cov="' + e.it.id + '"' + ((rp.covers || []).indexOf(e.it.id) >= 0 ? ' checked' : '') + '> ' + esc(rpName(e.it)) + ' <span class="muted">' + esc(dlabel(e.date)) + '</span></label>').join('') : '<p class="small muted">Noch keine E-Stunden mit Testgrundlage vor diesem Termin.</p>';
+        } else {
+          const n = rp.tasks ? rp.tasks.length : 0;
+          o += '<div class="rpstat">' + (n ? '<b>' + n + ' Abrufaufgaben</b> aus ' + esc(rp.tg || 'Testgrundlage') + (rp.src === 'Check' ? ' (Check-Block)' : '') + (RP_EDIT ? ' <button type="button" class="mini" id="rpDel">entfernen</button>' : '') : 'Keine Testgrundlage hinterlegt' + (RP_EDIT ? '.' : ' (einlesen in der PC-Version).')) + '</div>';
+          if (RP_EDIT) o += '<div class="btnrow"><button type="button" class="btn" id="rpFile">Testgrundlage wählen (.md)</button></div>';
+          if (RP_EDIT) o += '<details><summary class="small">oder Text einfügen</summary><textarea id="rpText" rows="4" placeholder="Inhalt der Testgrundlage hier einfügen"></textarea><div class="btnrow"><button type="button" class="btn" id="rpTake">Übernehmen</button></div></details>';
+          if (RP_EDIT) o += '<p class="small muted">Gelesen wird der Abschnitt „Abrufaufgaben“ der Testgrundlage, sonst der Check-Block. Wiederholungen 1, 3 und 6 Wochen nach dieser Stunde (in Unterrichtstagen der Klasse; Ferien und Ausfälle zählen nicht). Aufgabenart: 1. Wiederholung leicht, 2. mittel, 3. Konzept- oder Transferfrage.</p>';
+          const pl = r.item && RI.plan[r.item.id];
+          if (pl && pl.length) o += '<div class="rpstat">Geplant: ' + pl.map((p) => p.nr + '. ' + esc(dlabel(p.date))).join(' · ') + '</div>';
+        }
+        $('#rpEdit', b).innerHTML = o;
+        b.querySelectorAll('#rpTyp button').forEach((x) => x.onclick = () => { rp.typ = x.dataset.t; drawRP(); });
+        b.querySelectorAll('[data-cov]').forEach((x) => x.onchange = () => { rp.covers = Array.from(b.querySelectorAll('[data-cov]:checked')).map((y) => y.dataset.cov); });
+        const del = $('#rpDel', b); if (del) del.onclick = () => { delete rp.tasks; delete rp.tg; delete rp.src; drawRP(); };
+        const take = (text, name) => {
+          const res = C.rpParse(text);
+          if (!res.tasks.length) { toast('In der Testgrundlage wurden keine Abrufaufgaben und kein Check-Block gefunden.'); return; }
+          rp.tasks = res.tasks; rp.tg = name || res.thema || 'Testgrundlage'; rp.src = res.src; if (!rp.typ) rp.typ = 'E';
+          const th = $('#f-thema', b); if (th && !th.value.trim() && res.thema) th.value = res.thema;
+          drawRP(); toast(res.tasks.length + ' Abrufaufgaben übernommen – zum Sichern „Speichern“ tippen');
+        };
+        const pf = $('#rpFile', b); if (pf) pf.onclick = () => {
+          const inp = $('#tgfile'); inp.value = '';
+          inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return; try { take(await f.text(), f.name.replace(/\.(md|txt|markdown)$/i, '')); } catch (e) { toast('Datei konnte nicht gelesen werden'); } };
+          inp.click();
+        };
+        const pt = $('#rpTake', b); if (pt) pt.onclick = () => take($('#rpText', b).value, '');
+      };
+      drawRP();
       const tint = (k) => { const el = $('#f-' + k, b); el.style.background = hl[k] ? C.HL[hl[k]].bg : ''; };
       C.FIELDS.forEach(tint);
       b.querySelectorAll('.hlpick').forEach((pk) => pk.querySelectorAll('.hld').forEach((d) => d.onclick = () => {
@@ -477,11 +561,12 @@
           return C.toOneDriveRel(x, root || null);
         }).join('\n');
         if (found) { setOdLocal(found); setTimeout(() => toast('OneDrive-Ordner dieses PCs erkannt: ' + found), 1200); }
+        f.rp = C.rpClean(rp);
         const reason = $('#fReason').value.trim();
         closeSheet();
         mutate(color === 'red' ? 'Stunde entfällt – Inhalte verschoben' : 'Gespeichert', () => {
           let item = r.item && c.items.indexOf(r.item) >= 0 ? r.item : null;
-          const needItem = f.seq || f.thema || f.todo || f.material || f.notes || f.links || (color && color !== 'red');
+          const needItem = f.seq || f.thema || f.todo || f.material || f.notes || f.links || f.rp || (color && color !== 'red');
           if (!item && needItem) item = C.ensureItem(S, c, key);
           if (item) Object.assign(item, f);
           if (color === 'red') { C.blockSlot(c, key, reason || 'entfällt'); return; }
@@ -492,6 +577,37 @@
       const d = $('#bDelete', b); if (d) d.onclick = () => { closeSheet(); mutate('Stunde gelöscht – Inhalte rücken nach', () => C.deleteItem(c, r.item)); };
     });
   }
+  // ---------- Retrieval Practice: Aufgaben anzeigen (Vollbild, für Beamer/Board) ----------
+  function openRPBoard(c, due, date) {
+    let el = $('#rpBoard');
+    if (!el) { el = document.createElement('div'); el.id = 'rpBoard'; document.body.appendChild(el); }
+    const shift = due.map(() => 0);
+    const draw = () => {
+      let h = '<div class="rptop"><div class="rprule">Hefte und Bücher zu · 15 Min.: erst rechnen, dann Lösung und verbessern</div><div class="btnrow"><button class="btn" id="rpAll">Alle Lösungen</button><button class="btn" id="rpClose">Schließen</button></div></div>';
+      h += '<div class="small muted">' + esc(c.name) + ' · ' + esc(dlabel(date)) + '</div>';
+      due.forEach((x, i) => {
+        const t = C.rpPick(x.item, x.nr, shift[i]);
+        const n = C.rpPickList(x.item, x.nr).list.length;
+        const kind = t ? [t.lv, t.ty, t.o && t.o.length ? 'A/B/C/D' : ''].filter(Boolean).join(' · ') : '';
+        h += '<div class="rptask" data-i="' + i + '"><div class="rpmeta"><span class="rpnum">' + (i + 1) + '</span>' + esc(rpName(x.item)) + ' · ' + x.nr + '. Wiederholung' + (kind ? ' · ' + esc(kind) : '') + '</div>';
+        if (!t) h += '<div class="rpq muted">Für dieses Thema ist keine Testgrundlage mit Abrufaufgaben hinterlegt.</div>';
+        else h += '<div class="rpq">' + esc(t.q + (t.o && t.o.length ? '\n' + t.o.join('\n') : '')) + '</div><div class="rpsol"><b>Lösung:</b> ' + esc(t.a) + (t.e ? '\n' + esc(t.e) : '') + '</div>' +
+          '<div class="btnrow"><button class="btn" data-sol="' + i + '">Lösung</button>' + (n > 1 ? '<button class="btn ghost" data-other="' + i + '">andere Aufgabe</button>' : '') + '</div>';
+        h += '</div>';
+      });
+      el.innerHTML = h;
+      $('#rpClose', el).onclick = () => { el.classList.remove('show'); document.body.classList.remove('noscroll'); };
+      $('#rpAll', el).onclick = () => el.querySelectorAll('.rptask').forEach((x) => x.classList.add('open'));
+      el.querySelectorAll('[data-sol]').forEach((x) => x.onclick = () => el.querySelector('.rptask[data-i="' + x.dataset.sol + '"]').classList.toggle('open'));
+      el.querySelectorAll('[data-other]').forEach((x) => x.onclick = () => { shift[+x.dataset.other]++; draw(); });
+    };
+    draw();
+    el.classList.add('show');
+    document.body.classList.add('noscroll');
+  }
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const el = $('#rpBoard'); if (el && el.classList.contains('show')) { el.classList.remove('show'); document.body.classList.remove('noscroll'); } } });
+  { const back = window.uplanerBack; window.uplanerBack = function () { const el = $('#rpBoard'); if (el && el.classList.contains('show')) { el.classList.remove('show'); document.body.classList.remove('noscroll'); return true; } return back(); }; }
+
   function pinSelect(c, L, item, curKey) {
     let o = '<select id="fPin">';
     L.rows.forEach((r) => {
@@ -1201,7 +1317,7 @@
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.9';
+  const VERSION = '1.10';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;

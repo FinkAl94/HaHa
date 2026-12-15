@@ -214,6 +214,28 @@ h3{font-size:16px;margin:18px 0 4px}
 #toast button{background:none;border:0;color:#90caf9;font-weight:700;font-size:14.5px}
 #busy{position:fixed;inset:0;background:rgba(255,255,255,.6);display:none;align-items:center;justify-content:center;z-index:90;font-weight:600}
 #busy.show{display:flex}
+.rpline{font-size:13.5px;margin-top:4px;color:#4527a0}
+.rptag{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:#5e35b1;color:#fff;vertical-align:middle}
+.rpline b{font-weight:600}
+.hwline{font-size:13.5px;margin-top:3px;color:#37474f}
+.rpbox{background:#ede7f6;border-radius:10px;padding:10px 12px;margin:10px 0}
+.rpbox h4{margin:0 0 6px;font-size:15px;color:#311b92}
+.rpbox ul{margin:4px 0 8px 18px;padding:0}
+.rpset{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:12px 0}
+.rpset summary{font-weight:600;cursor:pointer}
+.rpset .seg{margin:8px 0}
+.rpstat{font-size:13.5px;margin:6px 0}
+#rpBoard{position:fixed;inset:0;background:#fff;z-index:95;overflow:auto;padding:18px 22px calc(18px + env(safe-area-inset-bottom));display:none}
+#rpBoard.show{display:block}
+#rpBoard .rptop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+#rpBoard .rprule{background:#ede7f6;color:#311b92;border-radius:10px;padding:8px 12px;font-weight:600;font-size:clamp(15px,2.2vw,22px)}
+#rpBoard .rptask{border:1px solid var(--line);border-left:6px solid #5e35b1;border-radius:10px;padding:12px 14px;margin:12px 0}
+#rpBoard .rpmeta{font-size:13px;color:#5e6b78;margin-bottom:6px}
+#rpBoard .rpq{font-size:clamp(18px,2.8vw,30px);white-space:pre-line}
+#rpBoard .rpsol{display:none;margin-top:10px;padding:10px;background:#f3f0fa;border-radius:8px;font-size:clamp(15px,2.2vw,24px);white-space:pre-line}
+#rpBoard .rptask.open .rpsol{display:block}
+#rpBoard .rpnum{display:inline-block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#5e35b1;color:#fff;font-weight:700;margin-right:8px}
+#rpBoard .btnrow{margin-top:8px}
 </style>
 </head>
 <body>
@@ -226,6 +248,7 @@ h3{font-size:16px;margin:18px 0 4px}
 <div id="toast"></div>
 <div id="busy">Einen Moment …</div>
 <input type="file" id="imgfile" accept="image/*" hidden>
+<input type="file" id="tgfile" accept=".md,.txt,.markdown,text/markdown,text/plain,text/*" hidden>
 <input type="file" id="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12" hidden>
 <!--LIBS-->
 </body>

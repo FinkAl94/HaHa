@@ -292,7 +292,7 @@
     const h = findHeader(ws, ['Datum', 'Thema', 'Status']);
     if (!h) return null;
     const M = h.map; const col = function (n) { return M[norm(n)] || 0; };
-    const C = { std: col('Std'), date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund'), links: col('Ordner/Links') || col('Links') || col('Ordner'), id: col('ID') };
+    const C = { std: col('Std'), date: col('Datum'), seq: col('Sequenz'), thema: col('Thema'), todo: col('To-Do') || col('ToDo'), material: col('Material'), notes: col('Notizen') || col('Bemerkungen'), status: col('Status'), reason: col('Ausfallgrund'), links: col('Ordner/Links') || col('Links') || col('Ordner'), id: col('ID'), rp: col('RP') };
     // Statusfarbe nur aus den Randspalten (Nr., Datum, Tag, Std.); Textfelder tragen Hervorhebungen
     const statusCols = [col('Nr'), C.date, col('Tag'), col('Std')].filter(Boolean);
     const slotList = [], info = [], over = [];
@@ -301,10 +301,11 @@
       const get = function (c) { return c ? txt(row.getCell(c).value) : ''; };
       const date = C.date ? cellDate(row.getCell(C.date).value) : null;
       const status = get(C.status).toLowerCase();
-      const content = { seq: get(C.seq), thema: get(C.thema), todo: get(C.todo), material: get(C.material), notes: get(C.notes), links: get(C.links), color: '', hl: {} };
+      const content = { seq: get(C.seq), thema: get(C.thema), todo: get(C.todo), material: get(C.material), notes: get(C.notes), links: get(C.links), color: '', hl: {}, rp: null };
+      if (C.rp) { const rj = get(C.rp); if (rj) { try { content.rp = Core.rpClean(JSON.parse(rj)); } catch (e) { /* ungültig: ignorieren */ } } }
       const rid = get(C.id);
       Core.FIELDS.forEach(function (k) { if (C[k] && content[k]) { const h = cellHl(row.getCell(C[k]), theme); if (h) content.hl[k] = h; } });
-      const hasContent = !!(content.seq || content.thema || content.todo || content.material || content.notes || content.links);
+      const hasContent = !!(content.seq || content.thema || content.todo || content.material || content.notes || content.links || content.rp);
       if (!date) {
         if (status === 'ohne termin') { content.color = Core.STATUS_TO_COLOR[status] || ''; content._id = rid; over.push(content); continue; }
         const label = [content.thema, content.seq, content.notes, get(C.reason)].filter(Boolean).join(' · ');
@@ -489,6 +490,14 @@
       if (h && Core.HL[h]) row.getCell(FCOL[k]).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: Core.HL[h].xl } };
     });
   }
+  // Retrieval-Practice-Daten einer Stunde als JSON (versteckte Spalte „RP“; Excel erlaubt höchstens 32 767 Zeichen je Zelle)
+  function rpJson(it) {
+    const rp = it && Core.rpClean(it.rp);
+    if (!rp) return '';
+    let j = JSON.stringify(rp);
+    while (j.length > 32000 && rp.tasks && rp.tasks.length > 1) { rp.tasks.pop(); j = JSON.stringify(rp); }
+    return j.length > 32000 ? '' : j;
+  }
   function xDate(iso) { const p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
 
   function buildWorkbook(ExcelJS, state) {
@@ -526,6 +535,7 @@
       ['Zeilen ohne Datum (z. B. Ferien) sind Trennzeilen.'],
       ['Die Statusfarbe steht in den Spalten Nr. bis Std. und bei Status. Die Textfelder (Sequenz, Thema, To-Do, Material, Notizen) kannst du zusätzlich einzeln einfärben, um etwas hervorzuheben: Rot, Grün, Gelb, Blau oder Violett (Zellfarbe).'],
       ['„Ordner/Links“: je Zeile ein Ordner oder eine Datei auf dem PC (z. B. C:\\Users\\…\\OneDrive\\Mathematik\\7\\Kapitel 3) oder eine Webadresse (z. B. OneDrive-Freigabe). Optional mit Bezeichnung: „AB Terme | C:\\…“. Mehrere Einträge mit Alt+Enter trennen.'],
+      ['Versteckte Spalten „ID“ und „RP“: Kennung der Stunde und Retrieval Practice (Stundentyp, Abrufaufgaben aus der Testgrundlage, geübte Themen). Nicht von Hand ändern.'],
       ['„Std.“ ist die Unterrichtsstunde laut Stundenplan (z. B. 3 = 3. Stunde). „Nr.“ und „Tag“ werden beim Einlesen neu berechnet.'],
       ['Blatt „Stundenplan“: Raster Mo–Fr × Stunde mit „Klasse Fach“. Blatt „Schuljahr“: Beginn, Ende und freie Tage (Ferien, Feiertage, Wandertage). Beide werden beim Einlesen übernommen; neue Termine erzeugt aber nur die App (Menü → Stundenplan).'],
     ];
@@ -549,6 +559,7 @@
         { header: HEAD[4], width: 24 }, { header: HEAD[5], width: 36 }, { header: HEAD[6], width: 28 }, { header: HEAD[7], width: 28 }, { header: HEAD[8], width: 36 },
         { header: HEAD[9], width: 12 }, { header: HEAD[10], width: 26 }, { header: HEAD[11], width: 40 },
         { header: 'ID', width: 12, hidden: true },
+        { header: 'RP', width: 12, hidden: true },
       ];
       headStyle(ws.getRow(1));
       const L = Core.layout(state, cls);
@@ -567,19 +578,19 @@
           const reason = r.blocked.reason + (auto ? ' ' + Core.AUTO : '');
           if (r.conflict) {
             const it = r.conflict;
-            vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason, it.links || '', it.id];
+            vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), it.seq, it.thema, it.todo, it.material || '', it.notes, 'Prüfung', reason, it.links || '', it.id, rpJson(it)];
             hlItem = it;
           } else vals = ['', xDate(s.date), Core.wd(s.date), Core.std(s), '', '', '', '', '', 'entfällt', reason];
         } else {
           const it = r.item || {};
-          vals = [r.nr, xDate(s.date), Core.wd(s.date), Core.std(s), it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', '', it.links || '', it.id || ''];
+          vals = [r.nr, xDate(s.date), Core.wd(s.date), Core.std(s), it.seq || '', it.thema || '', it.todo || '', it.material || '', it.notes || '', it.color ? Core.COLORS[it.color].short : '', '', it.links || '', it.id || '', rpJson(it)];
           hlItem = r.item;
         }
         hlCells(ws.addRow(vals), hlItem);
       });
       L.overflow.forEach(function (it) {
         if (Core.itemEmpty(it)) return;
-        hlCells(ws.addRow(['', null, '', '', it.seq, it.thema, it.todo, it.material || '', it.notes, 'ohne Termin', '', it.links || '', it.id]), it);
+        hlCells(ws.addRow(['', null, '', '', it.seq, it.thema, it.todo, it.material || '', it.notes, 'ohne Termin', '', it.links || '', it.id, rpJson(it)]), it);
       });
       const last = Math.max(ws.rowCount, 2) + 60;
       for (let r = 2; r <= ws.rowCount; r++) {

@@ -5,13 +5,13 @@
    Ohne Auswahl gilt vorläufig mine. */
 (function (root) {
   'use strict';
-  const ITEM_FIELDS = ['seq', 'thema', 'todo', 'material', 'notes', 'links', 'color', 'pin', 'hl'];
-  const FIELD_NAMES = { seq: 'Sequenz', thema: 'Thema', todo: 'To-Do', material: 'Material', notes: 'Notizen', links: 'Ordner/Links', color: 'Status', pin: 'Prüfungstermin', hl: 'Hervorhebung', name: 'Name', courses: 'Kurse', slots: 'Termine (Stundenplan)', block: 'Ausfall', calendar: 'Schuljahr/Ferien', timetable: 'Stundenplan', onedrive: 'OneDrive-Adresse', sick: 'Krankheitseintrag', item: 'Stunde' };
+  const ITEM_FIELDS = ['seq', 'thema', 'todo', 'material', 'notes', 'links', 'color', 'pin', 'hl', 'rp'];
+  const FIELD_NAMES = { seq: 'Sequenz', thema: 'Thema', todo: 'To-Do', material: 'Material', notes: 'Notizen', links: 'Ordner/Links', color: 'Status', pin: 'Prüfungstermin', hl: 'Hervorhebung', rp: 'Retrieval Practice', name: 'Name', courses: 'Kurse', slots: 'Termine (Stundenplan)', block: 'Ausfall', calendar: 'Schuljahr/Ferien', timetable: 'Stundenplan', onedrive: 'OneDrive-Adresse', sick: 'Krankheitseintrag', item: 'Stunde' };
 
   function J(x) { return JSON.stringify(x === undefined ? null : x); }
   function clone(x) { return x === undefined ? undefined : JSON.parse(JSON.stringify(x)); }
   function byId(list) { const m = {}; (list || []).forEach(function (x) { m[x.id] = x; }); return m; }
-  function itemNorm(it) { if (!it) return null; const o = {}; ITEM_FIELDS.forEach(function (k) { o[k] = k === 'hl' ? (it.hl || {}) : (it[k] || (k === 'pin' ? null : '')); }); return o; }
+  function itemNorm(it) { if (!it) return null; const o = {}; ITEM_FIELDS.forEach(function (k) { o[k] = k === 'hl' ? (it.hl || {}) : (it[k] || (k === 'pin' || k === 'rp' ? null : '')); }); return o; }
   function slotsNorm(sl) { return (sl || []).map(function (s) { return s.date ? [s.date, s.n, s.p || null] : ['', s.sep || '']; }); }
 
   function merge3(base, mine, theirs, choices) {
@@ -75,7 +75,7 @@
         if (m && t) {
           const it = clone(m);
           ITEM_FIELDS.forEach(function (f) {
-            const bv = b ? itemNorm(b)[f] : (f === 'pin' ? null : f === 'hl' ? {} : '');
+            const bv = b ? itemNorm(b)[f] : (f === 'pin' || f === 'rp' ? null : f === 'hl' ? {} : '');
             it[f] = clone(pick('it:' + id + ':' + f, bv, itemNorm(m)[f], itemNorm(t)[f], Object.assign({ kind: 'field', field: f }, ctx)));
           });
           out[id] = it;

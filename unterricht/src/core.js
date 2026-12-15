@@ -238,11 +238,11 @@
     f = f || {};
     const hl = {};
     if (f.hl) FIELDS.forEach(function (k) { if (f.hl[k] && HL[f.hl[k]]) hl[k] = f.hl[k]; });
-    return { id: uid(), seq: f.seq || '', thema: f.thema || '', todo: f.todo || '', material: f.material || '', notes: f.notes || '', links: f.links || '', hl: hl, color: f.color || '', pin: f.pin || null };
+    return { id: uid(), seq: f.seq || '', thema: f.thema || '', todo: f.todo || '', material: f.material || '', notes: f.notes || '', links: f.links || '', hl: hl, color: f.color || '', pin: f.pin || null, rp: rpClean(f.rp) };
   }
 
   function itemEmpty(it) {
-    return !it || (!it.seq && !it.thema && !it.todo && !it.material && !it.notes && !it.links && !it.color && !it.pin && !(it.hl && Object.keys(it.hl).length));
+    return !it || (!it.seq && !it.thema && !it.todo && !it.material && !it.notes && !it.links && !it.color && !it.pin && !(it.hl && Object.keys(it.hl).length) && !rpClean(it.rp));
   }
 
   // Slots aus einer Liste {date|null, label} bauen; Schlüssel = Datum#n (n = wievielte Stunde der Klasse an dem Tag)
@@ -438,7 +438,200 @@
     return { ich: cnt(days.ich), kind: cnt(days.kind), sonst: cnt(days.sonst), perChild: pc };
   }
 
+
+  /* ---------- Retrieval Practice ----------
+     it.rp = { typ: 'E' | 'U' | 'C' | '', tg: Name der Testgrundlage, src: 'Abrufaufgaben' | 'Check',
+               tasks: [{ q, a, e, lv: leicht|mittel|knifflig, ty: Fakt|Konzept|Transfer, o: ['A) …', 'B) …'] }],
+               covers: [Item-IDs der geübten E-Stunden (nur U/C)] }
+     Wiederholungen 1, 3 und 6 Wochen nach der E-Stunde. Eine Woche = so viele Unterrichtstage der Klasse,
+     wie der Stundenplan pro Woche vorsieht. Gezählt werden nur Tage mit Unterricht: Ferien und ausgefallene
+     Tage zählen nicht. Ü- und C-Stunden, die das Thema üben, zählen für dieses Thema nicht mit (Platzhalter).
+     In Ü-Stunden gibt es keine Abrufaufgaben (dort Brain Dump zu den geübten Themen): Was an einem Ü-Tag
+     fällig würde, rückt auf die nächste Stunde ohne Ü.
+     Aufgabenart je Wiederholung: 1. leicht, 2. mittel, 3. Konzept- oder Transferfrage. */
+  const RP_STEPS = [1, 3, 6];
+  function rpClean(rp) {
+    if (!rp || typeof rp !== 'object') return null;
+    const typ = ['E', 'U', 'C'].indexOf(rp.typ) >= 0 ? rp.typ : '';
+    const tasks = Array.isArray(rp.tasks) ? rp.tasks.filter(function (t) { return t && t.q; }).map(function (t) {
+      const o = { q: String(t.q), a: String(t.a || ''), e: String(t.e || ''), lv: t.lv || '' };
+      if (t.ty) o.ty = String(t.ty);
+      if (Array.isArray(t.o) && t.o.length) o.o = t.o.map(String);
+      return o;
+    }) : [];
+    const covers = Array.isArray(rp.covers) ? rp.covers.filter(Boolean).map(String) : [];
+    if (!typ && !tasks.length) return null;
+    const o = { typ: typ };
+    if (tasks.length) { o.tasks = tasks; o.tg = String(rp.tg || ''); o.src = String(rp.src || ''); }
+    if ((typ === 'U' || typ === 'C') && covers.length) o.covers = covers;
+    return o;
+  }
+  function rpType(it) {
+    if (!it || !it.rp) return '';
+    if (it.rp.typ) return it.rp.typ;
+    return it.rp.tasks && it.rp.tasks.length ? 'E' : '';
+  }
+  function mondayIso(iso) { const d = parseIso(iso); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return isoDate(d); }
+  // Unterrichtstage der Klasse pro Woche (aus dem Stundenplan, sonst häufigster Wert aus den Terminen)
+  function rpWeekDays(state, cls) {
+    const labs = coursesOf(cls), tt = state.timetable;
+    if (tt && tt.entries && labs.length) {
+      const days = {};
+      tt.entries.forEach(function (e) { if (labs.indexOf(e.label) >= 0) days[e.wd] = true; });
+      const n = Object.keys(days).length;
+      if (n) return n;
+    }
+    const per = {};
+    cls.slots.forEach(function (s) { if (!s.date) return; const m = mondayIso(s.date); (per[m] = per[m] || {})[s.date] = true; });
+    const cnt = {};
+    Object.keys(per).forEach(function (k) { const n = Object.keys(per[k]).length; cnt[n] = (cnt[n] || 0) + 1; });
+    let best = 1, bc = 0;
+    Object.keys(cnt).forEach(function (n) { if (cnt[n] > bc || (cnt[n] === bc && +n > best)) { best = +n; bc = cnt[n]; } });
+    return best;
+  }
+  /* Ergebnis: due[datum] = [{ item, nr }], plan[itemId] = [{ date, nr }], first[datum] = Schlüssel der ersten Stunde des Tages,
+     hw[slotKey] = true für die erste Stunde jeder Woche (Hausaufgaben) */
+  function rpSchedule(state, cls, L) {
+    L = L || layout(state, cls);
+    const W = rpWeekDays(state, cls);
+    const days = [], byDate = {}, hw = {}, weekSeen = {};
+    L.rows.forEach(function (r) {
+      if (r.type !== 'lesson' || r.blocked) return;
+      let d = byDate[r.slot.date];
+      if (!d) { d = byDate[r.slot.date] = { date: r.slot.date, rows: [], items: [] }; days.push(d); }
+      d.rows.push(r);
+      if (r.item) d.items.push(r.item);
+      const m = mondayIso(r.slot.date);
+      if (!weekSeen[m]) { weekSeen[m] = true; hw[r.slot.key] = true; }
+    });
+    const due = {}, plan = {}, first = {};
+    days.forEach(function (d) { first[d.date] = d.rows[0].slot.key; });
+    days.forEach(function (d, di) {
+      d.items.forEach(function (it) {
+        if (rpType(it) !== 'E' || plan[it.id]) return;
+        plan[it.id] = [];
+        let count = 0, k = 0;
+        for (let j = di + 1; j < days.length && k < RP_STEPS.length; j++) {
+          const skip = days[j].items.some(function (x) {
+            const t = rpType(x);
+            return (t === 'U' || t === 'C') && x.rp.covers && x.rp.covers.indexOf(it.id) >= 0;
+          });
+          if (skip) continue;
+          count++;
+          if (count === RP_STEPS[k] * W) {
+            k++;
+            // Ü-Stunde: keine Abrufaufgaben, die Wiederholung rückt eine Stunde nach hinten
+            let jj = j;
+            while (jj < days.length && days[jj].items.some(function (x) { return rpType(x) === 'U'; })) jj++;
+            if (jj < days.length) {
+              (due[days[jj].date] = due[days[jj].date] || []).push({ item: it, nr: k });
+              plan[it.id].push({ date: days[jj].date, nr: k });
+            }
+          }
+        }
+      });
+    });
+    return { W: W, due: due, plan: plan, first: first, hw: hw, days: days };
+  }
+  function rpStrip(x) { return String(x || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]*)`/g, '$1').replace(/\s+$/, '').trim(); }
+  /* Testgrundlage (Markdown) auslesen: zuerst Abschnitt „Abrufaufgaben“ (F/A/E), sonst der Check-Block (### Frage …) */
+  function rpParse(text) {
+    const lines = String(text || '').replace(/\r/g, '').split('\n');
+    let thema = '';
+    for (let i = 0; i < Math.min(lines.length, 20); i++) { const m = lines[i].match(/^thema\s*:\s*(.+)$/i); if (m) { thema = m[1].trim(); break; } }
+    // 1) Abrufaufgaben
+    const tasks = [];
+    let inSec = false, task = null, field = null;
+    const push = function () { if (task && task.q) tasks.push(task); task = null; field = null; };
+    lines.forEach(function (raw) {
+      const l = raw.trim();
+      if (/^#{1,4}\s/.test(l)) { push(); inSec = /^#{1,4}\s*(\d+\s+)?Abruf/i.test(l); return; }
+      if (!inSec) return;
+      let m = l.match(/^Thema\s*:\s*(.+)$/i);
+      if (!task && m) { thema = thema || m[1].trim(); return; }
+      m = l.match(/^(F|Frage)\s*:\s*(?:\[([^\]]*)\])?\s*(.*)$/i);
+      if (m) {
+        push();
+        const tags = (m[2] || '').toLowerCase();
+        task = { q: m[3], a: '', e: '', o: '', ty: tags.indexOf('transfer') >= 0 ? 'Transfer' : tags.indexOf('konzept') >= 0 ? 'Konzept' : tags.indexOf('fakt') >= 0 ? 'Fakt' : '',
+                 lv: tags.indexOf('knifflig') >= 0 ? 'knifflig' : tags.indexOf('leicht') >= 0 ? 'leicht' : 'mittel' };
+        field = 'q'; return;
+      }
+      if (task && (m = l.match(/^(O|Optionen|Auswahl)\s*:\s*(.*)$/i))) { task.o = m[2]; field = 'o'; return; }
+      if (task && (m = l.match(/^(A|Antwort|Lösung)\s*:\s*(.*)$/i))) { task.a = m[2]; field = 'a'; return; }
+      if (task && (m = l.match(/^(E|Erklärung|Lösungsweg)\s*:\s*(.*)$/i))) { task.e = m[2]; field = 'e'; return; }
+      if (!l) { if (field === 'a' || field === 'e' || field === 'o') field = null; return; }
+      if (task && field) task[field] += '\n' + l;
+    });
+    push();
+    // Auswahlantworten „O: A) … | B) … | C) … | D) …“ (oder je Zeile eine Option), immer mit Buchstaben
+    const rpOpts = function (s) {
+      return String(s || '').split(/\s*\|\s*|\n/).map(rpStrip).filter(Boolean).map(function (x, i) { return /^[A-D]\)\s*\S/.test(x) ? x : String.fromCharCode(65 + i) + ') ' + x.replace(/^[a-dA-D][).:]\s*/, ''); });
+    };
+    if (tasks.length) return { tasks: tasks.map(function (t) {
+      const r = { q: rpStrip(t.q), a: rpStrip(t.a), e: rpStrip(t.e), lv: t.lv }, o = rpOpts(t.o);
+      if (t.ty) r.ty = t.ty;
+      if (o.length) r.o = o;
+      return r;
+    }), src: 'Abrufaufgaben', thema: thema };
+    // 2) Check-Block
+    const out = [];
+    let cur = null;
+    const fin = function () {
+      if (!cur || !cur.frage) { cur = null; return; }
+      let q = cur.frage, a = cur.richtig;
+      if (cur.opts.length) {
+        q += '\n' + cur.opts.map(function (o, i) { return String.fromCharCode(65 + i) + ') ' + o.t; }).join('\n');
+        const ok = cur.opts.filter(function (o) { return o.ok; });
+        if (ok.length) a = ok.map(function (o) { return String.fromCharCode(65 + cur.opts.indexOf(o)) + ') ' + o.t; }).join('; ');
+      }
+      if (a || cur.zeigen) out.push({ q: rpStrip(q), a: rpStrip(a || cur.zeigen), e: rpStrip(a ? cur.zeigen : ''), lv: 'leicht' });
+      cur = null;
+    };
+    let inCheck = false;
+    lines.forEach(function (raw) {
+      const l = raw.trim();
+      if (/^#{1,4}\s/.test(l)) {
+        if (/^#{1,4}\s*(Frage\s+\d+|Parallelfrage)/i.test(l)) { fin(); if (inCheck) cur = { frage: '', opts: [], richtig: '', zeigen: '' }; return; }
+        fin();
+        inCheck = /check/i.test(l);
+        return;
+      }
+      if (!cur) return;
+      let m;
+      if ((m = l.match(/^-\s*Frage\s*:\s*(.+)$/i))) { cur.frage = m[1]; return; }
+      if ((m = l.match(/^-\s*Option\s+[A-Z]\s*:\s*(.+)$/i))) {
+        const ok = /\*\*\(richtig\)\*\*|\(richtig\)/i.test(m[1]);
+        cur.opts.push({ t: rpStrip(m[1].replace(/\*\*\(richtig\)\*\*|\(richtig\)/ig, '').replace(/\(typischer Fehler:[^)]*\)/ig, '')), ok: ok });
+        return;
+      }
+      if ((m = l.match(/^-\s*Richtig[^:]*:\s*(.+)$/i)) || (m = l.match(/^-\s*Richtige Zuordnung\s*:\s*(.+)$/i))) { cur.richtig = m[1].replace(/\s*\|\s*/g, ' oder '); return; }
+      if ((m = l.match(/^-\s*Lösung zum Zeigen\s*:\s*(.+)$/i))) { cur.zeigen = m[1]; return; }
+    });
+    fin();
+    return { tasks: out, src: out.length ? 'Check' : '', thema: thema };
+  }
+  // Aufgabenart je Wiederholung: 1. leicht, 2. mittel, 3. Konzept- oder Transferfrage
+  const RP_KIND = ['', 'leicht', 'mittel', 'Konzept/Transfer'];
+  function rpKtr(t) { return t.ty === 'Konzept' || t.ty === 'Transfer'; }
+  // Passende Aufgaben; fehlt die gewünschte Art, kommt die nächstliegende (exact = false)
+  function rpPickList(item, nr) {
+    const all = (item.rp && item.rp.tasks) || [];
+    const pref = nr === 1 ? [function (t) { return t.lv === 'leicht'; }, function (t) { return t.lv === 'mittel'; }]
+      : nr === 2 ? [function (t) { return t.lv === 'mittel'; }, function (t) { return t.lv === 'leicht'; }]
+      : [rpKtr, function (t) { return t.lv === 'knifflig'; }, function (t) { return t.lv === 'mittel'; }];
+    for (let i = 0; i < pref.length; i++) { const l = all.filter(pref[i]); if (l.length) return { list: l, exact: i === 0, all: all }; }
+    return { list: all, exact: false, all: all };
+  }
+  function rpPick(item, nr, shift) {
+    const P = rpPickList(item, nr);
+    if (!P.list.length) return null;
+    const n = P.list.length, s = (shift || 0) + (P.exact ? 0 : nr - 1);
+    return P.list[(s % n + n) % n];
+  }
+
   const api = {
+    rpClean, rpType, rpWeekDays, rpSchedule, rpParse, rpPick, rpPickList, RP_STEPS, RP_KIND,
     uid, COLORS, RED, HL, FIELDS, FIELD_LABELS, STATUS_TO_COLOR, SICK_KINDS, AUTO, emptyState, newClass, newItem, itemEmpty, buildSlots,
     sickReason, sickHits, layout, findRow, placeItemAt, ensureItem, setColor, insertEmptyBefore, deleteItem,
     blockSlot, unblockSlot, movePin, trimItems, gradeCuts, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,
