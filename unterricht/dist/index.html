@@ -768,6 +768,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (it.rp.typ) return it.rp.typ;
     return it.rp.tasks && it.rp.tasks.length ? 'E' : '';
   }
+  // Platzhalter ohne Abrufaufgaben: Ü-Stunden und Prüfungen (fester Termin, Status Orange)
+  function rpPause(x) { return !!x && (rpType(x) === 'U' || !!x.pin || x.color === 'or'); }
   function mondayIso(iso) { const d = parseIso(iso); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return isoDate(d); }
   // Unterrichtstage der Klasse pro Woche (aus dem Stundenplan, sonst häufigster Wert aus den Terminen)
   function rpWeekDays(state, cls) {
@@ -817,9 +819,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           count++;
           if (count === RP_STEPS[k] * W) {
             k++;
-            // Ü-Stunde: keine Abrufaufgaben, die Wiederholung rückt eine Stunde nach hinten
+            // Ü-Stunde oder Prüfung: keine Abrufaufgaben, die Wiederholung rückt eine Stunde nach hinten
             let jj = j;
-            while (jj < days.length && days[jj].items.some(function (x) { return rpType(x) === 'U'; })) jj++;
+            while (jj < days.length && days[jj].items.some(rpPause)) jj++;
             if (jj < days.length) {
               (due[days[jj].date] = due[days[jj].date] || []).push({ item: it, nr: k });
               plan[it.id].push({ date: days[jj].date, nr: k });
@@ -928,7 +930,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   const api = {
-    rpClean, rpType, rpWeekDays, rpSchedule, rpParse, rpPick, rpPickList, RP_STEPS, RP_KIND,
+    rpClean, rpType, rpPause, rpWeekDays, rpSchedule, rpParse, rpPick, rpPickList, RP_STEPS, RP_KIND,
     uid, COLORS, RED, HL, FIELDS, FIELD_LABELS, STATUS_TO_COLOR, SICK_KINDS, AUTO, emptyState, newClass, newItem, itemEmpty, buildSlots,
     sickReason, sickHits, layout, findRow, placeItemAt, ensureItem, setColor, insertEmptyBefore, deleteItem,
     blockSlot, unblockSlot, movePin, trimItems, gradeCuts, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,
@@ -2785,7 +2787,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const typ = rp.typ || (rp.tasks && rp.tasks.length ? 'E' : '');
         let o = '<div class="seg" id="rpTyp">' + [['', '–'], ['E', 'E (neues Thema)'], ['U', 'Ü (Übung)'], ['C', 'C (Checkpoint)']].map((p) => '<button type="button" data-t="' + p[0] + '"' + (p[0] === (rp.typ || '') ? ' class="sel"' : '') + '>' + p[1] + '</button>').join('') + '</div>';
         if (typ === 'U' || typ === 'C') {
-          o += '<p class="small">Welche E-Stunden werden hier geübt? Für diese Themen zählt die Stunde nicht mit, ihre Wiederholungen rutschen eine Stunde nach hinten.' + (typ === 'U' ? ' Am Stundenanfang gibt es einen Brain Dump zu diesen Themen; Abrufaufgaben gibt es in Ü-Stunden nicht (fällige Wiederholungen rücken auf die nächste Stunde).' : '') + '</p>';
+          o += '<p class="small">Welche E-Stunden werden hier geübt? Für diese Themen zählt die Stunde nicht mit, ihre Wiederholungen rutschen eine Stunde nach hinten.' + (typ === 'U' ? ' Am Stundenanfang gibt es einen Brain Dump zu diesen Themen; Abrufaufgaben gibt es in Ü-Stunden und Prüfungsstunden nicht (fällige Wiederholungen rücken auf die nächste Stunde).' : '') + '</p>';
           o += eList.length ? eList.slice().reverse().map((e) => '<label class="check"><input type="checkbox" data-cov="' + e.it.id + '"' + ((rp.covers || []).indexOf(e.it.id) >= 0 ? ' checked' : '') + '> ' + esc(rpName(e.it)) + ' <span class="muted">' + esc(dlabel(e.date)) + '</span></label>').join('') : '<p class="small muted">Noch keine E-Stunden mit Testgrundlage vor diesem Termin.</p>';
         } else {
           const n = rp.tasks ? rp.tasks.length : 0;
@@ -3588,7 +3590,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.10';
+  const VERSION = '1.11';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;

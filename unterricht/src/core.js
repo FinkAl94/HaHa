@@ -471,6 +471,8 @@
     if (it.rp.typ) return it.rp.typ;
     return it.rp.tasks && it.rp.tasks.length ? 'E' : '';
   }
+  // Platzhalter ohne Abrufaufgaben: Ü-Stunden und Prüfungen (fester Termin, Status Orange)
+  function rpPause(x) { return !!x && (rpType(x) === 'U' || !!x.pin || x.color === 'or'); }
   function mondayIso(iso) { const d = parseIso(iso); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return isoDate(d); }
   // Unterrichtstage der Klasse pro Woche (aus dem Stundenplan, sonst häufigster Wert aus den Terminen)
   function rpWeekDays(state, cls) {
@@ -520,9 +522,9 @@
           count++;
           if (count === RP_STEPS[k] * W) {
             k++;
-            // Ü-Stunde: keine Abrufaufgaben, die Wiederholung rückt eine Stunde nach hinten
+            // Ü-Stunde oder Prüfung: keine Abrufaufgaben, die Wiederholung rückt eine Stunde nach hinten
             let jj = j;
-            while (jj < days.length && days[jj].items.some(function (x) { return rpType(x) === 'U'; })) jj++;
+            while (jj < days.length && days[jj].items.some(rpPause)) jj++;
             if (jj < days.length) {
               (due[days[jj].date] = due[days[jj].date] || []).push({ item: it, nr: k });
               plan[it.id].push({ date: days[jj].date, nr: k });
@@ -631,7 +633,7 @@
   }
 
   const api = {
-    rpClean, rpType, rpWeekDays, rpSchedule, rpParse, rpPick, rpPickList, RP_STEPS, RP_KIND,
+    rpClean, rpType, rpPause, rpWeekDays, rpSchedule, rpParse, rpPick, rpPickList, RP_STEPS, RP_KIND,
     uid, COLORS, RED, HL, FIELDS, FIELD_LABELS, STATUS_TO_COLOR, SICK_KINDS, AUTO, emptyState, newClass, newItem, itemEmpty, buildSlots,
     sickReason, sickHits, layout, findRow, placeItemAt, ensureItem, setColor, insertEmptyBefore, deleteItem,
     blockSlot, unblockSlot, movePin, trimItems, gradeCuts, lessonsOnDate, isoDate, parseIso, wd, fmtDate, sickStats,

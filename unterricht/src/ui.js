@@ -514,7 +514,7 @@
         const typ = rp.typ || (rp.tasks && rp.tasks.length ? 'E' : '');
         let o = '<div class="seg" id="rpTyp">' + [['', '–'], ['E', 'E (neues Thema)'], ['U', 'Ü (Übung)'], ['C', 'C (Checkpoint)']].map((p) => '<button type="button" data-t="' + p[0] + '"' + (p[0] === (rp.typ || '') ? ' class="sel"' : '') + '>' + p[1] + '</button>').join('') + '</div>';
         if (typ === 'U' || typ === 'C') {
-          o += '<p class="small">Welche E-Stunden werden hier geübt? Für diese Themen zählt die Stunde nicht mit, ihre Wiederholungen rutschen eine Stunde nach hinten.' + (typ === 'U' ? ' Am Stundenanfang gibt es einen Brain Dump zu diesen Themen; Abrufaufgaben gibt es in Ü-Stunden nicht (fällige Wiederholungen rücken auf die nächste Stunde).' : '') + '</p>';
+          o += '<p class="small">Welche E-Stunden werden hier geübt? Für diese Themen zählt die Stunde nicht mit, ihre Wiederholungen rutschen eine Stunde nach hinten.' + (typ === 'U' ? ' Am Stundenanfang gibt es einen Brain Dump zu diesen Themen; Abrufaufgaben gibt es in Ü-Stunden und Prüfungsstunden nicht (fällige Wiederholungen rücken auf die nächste Stunde).' : '') + '</p>';
           o += eList.length ? eList.slice().reverse().map((e) => '<label class="check"><input type="checkbox" data-cov="' + e.it.id + '"' + ((rp.covers || []).indexOf(e.it.id) >= 0 ? ' checked' : '') + '> ' + esc(rpName(e.it)) + ' <span class="muted">' + esc(dlabel(e.date)) + '</span></label>').join('') : '<p class="small muted">Noch keine E-Stunden mit Testgrundlage vor diesem Termin.</p>';
         } else {
           const n = rp.tasks ? rp.tasks.length : 0;
@@ -1317,7 +1317,7 @@
   }
   function busy(on) { $('#busy').classList.toggle('show', !!on); }
 
-  const VERSION = '1.10';
+  const VERSION = '1.11';
   // ---------- Start ----------
   document.addEventListener('DOMContentLoaded', () => {
     $('#menuBtn').onclick = openMenu;
