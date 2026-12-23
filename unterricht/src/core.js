@@ -492,11 +492,14 @@
     return best;
   }
   /* Ergebnis: due[datum] = [{ item, nr }], plan[itemId] = [{ date, nr }], first[datum] = Schlüssel der ersten Stunde des Tages,
-     hw[slotKey] = true für die erste Stunde jeder Woche (Hausaufgaben) */
+     hw[slotKey] = true für die erste Stunde jeder Woche an einem Tag ohne Prüfung (Hausaufgaben) */
   function rpSchedule(state, cls, L) {
     L = L || layout(state, cls);
     const W = rpWeekDays(state, cls);
     const days = [], byDate = {}, hw = {}, weekSeen = {};
+    const testDay = {}; // Tage mit Prüfung: dort kein Hausaufgaben-Vermerk
+    L.rows.forEach(function (r) { if (r.type === 'lesson' && !r.blocked && r.item && (r.item.pin || r.item.color === 'or')) testDay[r.slot.date] = true; });
+    let hwOpen = false; // Hausaufgaben-Vermerk der Woche noch nicht vergeben (Prüfungsstunde übersprungen)
     L.rows.forEach(function (r) {
       if (r.type !== 'lesson' || r.blocked) return;
       let d = byDate[r.slot.date];
@@ -504,7 +507,8 @@
       d.rows.push(r);
       if (r.item) d.items.push(r.item);
       const m = mondayIso(r.slot.date);
-      if (!weekSeen[m]) { weekSeen[m] = true; hw[r.slot.key] = true; }
+      if (!weekSeen[m]) { weekSeen[m] = true; hwOpen = true; }
+      if (hwOpen && !testDay[r.slot.date]) { hw[r.slot.key] = true; hwOpen = false; }
     });
     const due = {}, plan = {}, first = {};
     days.forEach(function (d) { first[d.date] = d.rows[0].slot.key; });
