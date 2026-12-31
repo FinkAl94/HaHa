@@ -27,7 +27,7 @@ Dieses private Artefakt ist die Arbeitsfassung der Sport-App. Änderungswünsche
 - Cache-Name in `src/sw.js` hochzählen.
 - Immer denselben Schlüssel nehmen. Das Bauskript prüft den Fingerabdruck und bricht sonst ab. Nie einen neuen erzeugen.
 - Paketname `de.sport.spiele`, die Adresse `https://app.local/` und die Datenbank `spielesammlung` nie ändern, sonst findet die App ihre Daten nicht mehr.
-- HTML steht hier zum Download. Die APK als Datei in den Chat schicken, denn Claude-Seiten dürfen keine APK anbieten.
+- Nach jeder Änderung immer beide aktuellen Dateien direkt im Chat zeigen: `Spielesammlung.html` und `Spielesammlung.apk`. Nie nur auf diese Seite verweisen.
 - Versionen vor 0.4 hatten Wegwerf-Schlüssel: einmal sichern, deinstallieren, neu installieren, einlesen.
 
 ## Vereinbart
