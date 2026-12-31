@@ -145,7 +145,22 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
 #toast .ta{border:0;background:none;color:#a5d6a7;font-weight:700;padding:8px;border-radius:8px;white-space:nowrap}
 .g.new{animation:hl 4s ease-out}
 @keyframes hl{0%,60%{box-shadow:0 0 0 3px var(--star)}100%{box-shadow:0 1px 2px rgba(0,0,0,.05)}}
-.busy{position:fixed;inset:0;background:rgba(255,255,255,.75);z-index:95;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;font-weight:650;text-align:center;padding:24px}
+.busy{position:fixed;inset:0;background:rgba(28,36,32,.35);z-index:95;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;font-weight:650;text-align:center;padding:24px}
+.bbox{background:#fff;border-radius:16px;padding:24px;min-width:min(320px,calc(100vw - 48px));max-width:420px;box-shadow:0 4px 24px rgba(0,0,0,.18);display:flex;flex-direction:column;align-items:center;gap:8px}
+.bs{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.bs:empty,.bp:empty,.bl:empty{display:none}
+.bt{word-break:break-word}
+.bbar{width:100%;height:8px;border-radius:8px;background:#dfe5e0;overflow:hidden;margin-top:8px}
+.bbar i{display:block;height:100%;width:0;background:var(--accent2);transition:width .3s}
+.bp{font-size:13.5px;color:var(--muted);font-weight:400}
+.bl{list-style:none;margin:8px 0 0;padding:0;align-self:stretch;text-align:left;font-weight:400;font-size:14px}
+.bl li{display:flex;align-items:center;gap:8px;padding:4px 0;color:var(--muted)}
+.bl li.done .ic{color:var(--accent2)} .bl li.now{color:var(--ink);font-weight:650}
+.bl .dot{width:16px;height:16px;border-radius:50%;border:2px solid #b8c2bb;flex:0 0 16px} .bl .dot.now{border-color:var(--accent2);border-top-color:transparent;animation:sp 1s linear infinite}
+.steps{display:flex;flex-wrap:wrap;gap:8px;font-size:13px;margin-top:8px}
+.steps span{display:inline-flex;align-items:center;gap:4px;padding:0 8px;line-height:24px;border-radius:12px;background:#eef2ef;color:var(--muted)}
+.steps .done{color:var(--accent2)} .steps .now{background:var(--accent2);color:#fff;font-weight:650}
+.box.sum{background:#f3f5f2}
 .spin{width:38px;height:38px;border:4px solid #c8e6c9;border-top-color:var(--accent2);border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 .hidden{display:none!important}
@@ -711,16 +726,18 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
     return embedUrl;
   }
   let worker = null;
+  let ocrProg = null; // Fortschritt der laufenden Erkennung (0…1), echt aus Tesseract
+  const ocrLogger = (m) => { if (ocrProg && m && m.status === 'recognizing text') ocrProg(m.progress || 0); };
   async function ocrWorker(onStatus) {
     if (worker) return worker;
     onStatus && onStatus('Texterkennung wird geladen …');
     if (document.getElementById('tt-worker')) {
       if (!root.Tesseract) { const m = embeddedText('tt-main'); await loadScript(URL.createObjectURL(new Blob([m], { type: 'application/javascript' }))); }
-      worker = await root.Tesseract.createWorker('deu', 1, { workerPath: embeddedWorkerUrl(), corePath: VIRT + '/core.js', langPath: VIRT, gzip: true, workerBlobURL: false, cacheMethod: 'none' });
+      worker = await root.Tesseract.createWorker('deu', 1, { workerPath: embeddedWorkerUrl(), corePath: VIRT + '/core.js', langPath: VIRT, gzip: true, workerBlobURL: false, cacheMethod: 'none', logger: ocrLogger });
     } else {
       if (!root.Tesseract) { tessLoading = tessLoading || loadScript('lib/tesseract.min.js'); await tessLoading; }
       const base = new URL('lib/', location.href).href;
-      worker = await root.Tesseract.createWorker('deu', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, cacheMethod: 'none', workerBlobURL: false });
+      worker = await root.Tesseract.createWorker('deu', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, cacheMethod: 'none', workerBlobURL: false, logger: ocrLogger });
     }
     return worker;
   }
@@ -743,7 +760,9 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
   async function ocrCanvas(cv, onStatus) {
     cv = prepOcr(cv);
     const w = await ocrWorker(onStatus);
-    const r = await w.recognize(cv);
+    ocrProg = (p) => onStatus && onStatus('Texterkennung ' + Math.round(p * 100) + ' %', p);
+    let r;
+    try { r = await w.recognize(cv); } finally { ocrProg = null; }
     const lines = [];
     (r.data.blocks || []).forEach((bk) => {
       (bk.paragraphs || []).forEach((p, pi) => (p.lines || []).forEach((l, li) => lines.push({ t: l.text.trim(), hgt: l.bbox.y1 - l.bbox.y0, blankBefore: li === 0 })));
@@ -770,7 +789,8 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
     const pdf = await lib.getDocument({ data: u8, isEvalSupported: false }).promise;
     const out = [];
     for (let i = 1; i <= pdf.numPages; i++) {
-      onStatus && onStatus('PDF-Seite ' + i + ' von ' + pdf.numPages + ' …');
+      const N = pdf.numPages;
+      onStatus && onStatus('Seite ' + i + ' von ' + N, (i - 1) / N);
       const page = await pdf.getPage(i);
       const tc = await page.getTextContent();
       const items = tc.items.filter((it) => it.str !== undefined);
@@ -779,8 +799,8 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
         const vp = page.getViewport({ scale: 2 });
         const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
         await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-        onStatus && onStatus('Texterkennung Seite ' + i + ' …');
-        const ps = await ocrCanvas(cv, onStatus);
+        onStatus && onStatus('Seite ' + i + ' von ' + N + ': Texterkennung', (i - 1) / N);
+        const ps = await ocrCanvas(cv, (t, f) => onStatus && onStatus('Seite ' + i + ' von ' + N + ': ' + t, (i - 1 + (f || 0)) / N));
         if (ps.length) ps[0].blankBefore = true;
         out.push.apply(out, ps);
         continue;
@@ -1350,11 +1370,18 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
     if (els[0]) els[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
     return els.length;
   }
-  function busy(on, txt) {
+  // Warten mit echtem Fortschritt: o.step/o.steps (Schritt x von y), o.items (Liste mit Stand), o.frac (0…1, nur wenn bekannt)
+  function busy(on, txt, o) {
     let b = $('.busy');
     if (!on) { if (b) b.remove(); return; }
-    if (!b) { b = document.createElement('div'); b.className = 'busy'; b.innerHTML = '<div class="spin"></div><div class="bt"></div>'; document.body.appendChild(b); }
+    o = o || {};
+    if (!b) { b = document.createElement('div'); b.className = 'busy'; b.innerHTML = '<div class="bbox"><div class="spin"></div><div class="bs"></div><div class="bt"></div><div class="bbar hidden"><i></i></div><div class="bp"></div><ul class="bl"></ul></div>'; document.body.appendChild(b); }
+    $('.bs', b).textContent = o.step ? 'Schritt ' + o.step + ' von ' + o.steps + (o.stepName ? ': ' + o.stepName : '') : '';
     $('.bt', b).textContent = txt || 'Bitte warten …';
+    const has = typeof o.frac === 'number';
+    $('.bbar', b).classList.toggle('hidden', !has);
+    if (has) { const pc = Math.max(0, Math.min(100, Math.floor(o.frac * 100))); $('.bbar i', b).style.width = pc + '%'; $('.bbar', b).setAttribute('aria-valuenow', pc); $('.bp', b).textContent = pc + ' % erledigt'; } else $('.bp', b).textContent = '';
+    $('.bl', b).innerHTML = (o.items || []).map((it) => '<li class="' + it.st + '">' + (it.st === 'done' ? ic('check', 16) : it.st === 'now' ? '<span class="dot now"></span>' : '<span class="dot"></span>') + esc(it.name) + '</li>').join('');
   }
   function range(a, b, unit) {
     if (a === undefined) a = null; if (b === undefined) b = null;
@@ -1551,11 +1578,12 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
     $('#p-no', s).onclick = () => close();
     $('#p-ok', s).onclick = async () => {
       const withImg = nImg && $('#p-img', s).checked;
-      close(); busy(true, 'PDF wird erstellt …');
+      close(); busy(true, 'PDF wird erstellt …', games.length > 1 ? { frac: 0 } : {});
       try {
         const c = st().cats; let missing = 0;
         const items = [];
         for (const g of games) {
+          if (games.length > 1) busy(true, 'Spiel ' + (items.length + 1) + ' von ' + games.length + ': ' + g.name, { frac: items.length / games.length });
           const images = [];
           if (withImg) for (const b of g.bilder) { const x = await Store.loadImage(b.id); if (x) images.push(x); else missing++; }
           items.push({ game: g, catNames: g.kats.filter((k) => c[k] && !c[k].del).map((k) => c[k].name), images: images });
@@ -1861,11 +1889,14 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
   }
   async function importFiles(files) {
     if (!files.length) return;
-    const cands = [];
-    for (const f of files) {
+    const cands = [], N = files.length;
+    const show = (k, t, frac) => busy(true, (N > 1 ? 'Datei ' + (k + 1) + ' von ' + N + ': ' : '') + files[k].name + (t ? ' – ' + t : ''),
+      { step: 2, steps: 3, stepName: 'Dateien lesen', frac: (k + (frac || 0)) / N, items: N > 1 ? files.map((x, j) => ({ name: x.name, st: j < k ? 'done' : j === k ? 'now' : 'todo' })) : [] });
+    for (let k = 0; k < N; k++) {
+      const f = files[k];
       try {
-        busy(true, f.name + ' wird gelesen …');
-        const r = await Importer.readFile(f, (t) => busy(true, f.name + ': ' + t));
+        show(k, 'wird gelesen …', 0);
+        const r = await Importer.readFile(f, (t, fr) => show(k, t, fr));
         if (r.json) { busy(false); await mergeJson(r.json); continue; }
         if (r.games) {
           r.games.forEach((g) => {
@@ -1878,9 +1909,11 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
         parts.forEach((c) => { c.file = f.name; });
         if (r.sourceImage && parts.length) parts[0].imgs.push({ blob: r.sourceImage, src: true });
         cands.push.apply(cands, parts);
-      } catch (e) { toast(f.name + ': ' + (e.message || e), 5000); } finally { busy(false); }
+      } catch (e) { toast(f.name + ': ' + (e.message || e), 5000); }
     }
+    busy(false);
     if (cands.length) preview(cands);
+    else toast('Keine Spiele erkannt', { sub: 'In den Dateien wurde kein Spieltext gefunden. Du kannst ein Spiel auch von Hand anlegen.' });
   }
   function preview(cands) {
     const existing = new Set(Core.games(st()).map((g) => Core.fold(g.name)));
@@ -1892,7 +1925,9 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
     });
     const all = [];
     const s = sheet('Import prüfen',
-      '<p class="hint">Prüfe die erkannten Spiele. Namen kannst du hier ändern, alles andere später über „Bearbeiten“. Falsch getrennte Teile mit „↑ verbinden“ zusammenfügen.</p>' +
+      '<div class="steps"><span class="done">' + ic('check', 14) + ' Dateien gewählt</span><span class="done">' + ic('check', 14) + ' gelesen</span><span class="now">3 Prüfen und übernehmen</span></div>' +
+      '<div class="box sum" id="i-sum"></div>' +
+      '<p class="hint">Namen kannst du hier ändern, alles andere später über „Bearbeiten“. Falsch getrennte Teile mit „↑ verbinden“ zusammenfügen.</p>' +
       '<details class="dsec"><summary class="hint">Allen übernommenen Spielen eine Kategorie zuordnen (optional)</summary><div class="chipset" id="i-kats"></div></details>' +
       '<div id="i-list"></div><div class="btnrow"><button class="btn" id="i-one">Alles als ein Spiel</button></div>',
       { foot: '<button class="btn" id="i-cancel">Abbrechen</button><button class="btn primary" id="i-ok"></button>' });
@@ -1915,13 +1950,18 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
           (c.imgs.length ? '<div class="cimgs">' + c.imgs.map((im, k) => '<label><img src="' + im.url + '" alt=""><span><input type="checkbox" data-img="' + k + '"' + (im.on ? ' checked' : '') + '>' + (im.src ? 'Scan anhängen' : 'anhängen') + '</span></label>').join('') + '</div>' : '') +
           '</div>';
       }).join('');
-      const n = cands.filter((c) => c.on).length;
-      $('#i-ok', s).textContent = n + ' Spiel' + (n === 1 ? '' : 'e') + ' übernehmen'; $('#i-ok', s).disabled = !n;
+      upd();
     };
+    function upd() {
+      const n = cands.filter((c) => c.on).length, d = cands.filter((c) => c.dup).length;
+      $('#i-ok', s).textContent = n ? (n === 1 ? '1 Spiel' : n + ' Spiele') + ' übernehmen' : 'Nichts ausgewählt'; $('#i-ok', s).disabled = !n;
+      $('#i-sum', s).innerHTML = '<b>' + cands.length + ' erkannt</b>' + (d ? ' · ' + d + ' schon vorhanden' : '') + ' · <b>' + n + ' ausgewählt</b>' +
+        (n ? '' : '<br>Setze links ein Häkchen bei den Spielen, die du übernehmen willst.');
+    }
     draw();
     $('#i-list', s).addEventListener('change', (e) => {
       const el = e.target.closest('.cand'); if (!el) return; const c = cands[+el.dataset.i];
-      if (e.target.dataset.a === 'on') { c.on = e.target.checked; el.classList.toggle('off', !c.on); const n = cands.filter((x) => x.on).length; $('#i-ok', s).textContent = n + ' Spiel' + (n === 1 ? '' : 'e') + ' übernehmen'; $('#i-ok', s).disabled = !n; }
+      if (e.target.dataset.a === 'on') { c.on = e.target.checked; el.classList.toggle('off', !c.on); upd(); }
       else if (e.target.dataset.img !== undefined) c.imgs[+e.target.dataset.img].on = e.target.checked;
       else if (e.target.type === 'text') c.name = e.target.value.trim() || c.name;
     });
@@ -1943,11 +1983,12 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
     };
     $('#i-cancel', s).onclick = () => close();
     $('#i-ok', s).onclick = async () => {
-      busy(true, 'Spiele werden übernommen …');
+      const todo = cands.filter((c) => c.on).length;
       let n = 0; const ids = [];
       try {
         for (const c of cands) {
           if (!c.on) continue;
+          busy(true, 'Spiel ' + (n + 1) + ' von ' + todo + ': ' + c.name, { step: 3, steps: 3, stepName: 'Übernehmen', frac: n / todo });
           const kats = new Set(all.concat(c.sug));
           (c.katRefs || []).forEach((k) => kats.add(k.id || newCat(k.newName).id));
           const bilder = [];
@@ -2009,8 +2050,8 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
         if (b.dataset.a === 'photo') {
           const fs = await pickFiles({ accept: 'image/*', capture: true }); if (!fs.length) return;
           try {
-            busy(true, 'Texterkennung …');
-            const r = await Importer.readFile(fs[0], (t) => busy(true, t));
+            busy(true, 'Foto wird gelesen …', { step: 2, steps: 3, stepName: 'Text erkennen', frac: 0 });
+            const r = await Importer.readFile(fs[0], (t, fr) => busy(true, t, { step: 2, steps: 3, stepName: 'Text erkennen', frac: fr || 0 }));
             const parts = Importer.split(r.paras); parts.forEach((c) => { c.file = 'Foto'; });
             if (parts.length) parts[0].imgs.push({ blob: fs[0], src: true });
             busy(false); if (parts.length) preview(parts); else toast('Kein Text erkannt.');

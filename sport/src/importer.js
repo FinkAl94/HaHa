@@ -256,16 +256,18 @@
     return embedUrl;
   }
   let worker = null;
+  let ocrProg = null; // Fortschritt der laufenden Erkennung (0…1), echt aus Tesseract
+  const ocrLogger = (m) => { if (ocrProg && m && m.status === 'recognizing text') ocrProg(m.progress || 0); };
   async function ocrWorker(onStatus) {
     if (worker) return worker;
     onStatus && onStatus('Texterkennung wird geladen …');
     if (document.getElementById('tt-worker')) {
       if (!root.Tesseract) { const m = embeddedText('tt-main'); await loadScript(URL.createObjectURL(new Blob([m], { type: 'application/javascript' }))); }
-      worker = await root.Tesseract.createWorker('deu', 1, { workerPath: embeddedWorkerUrl(), corePath: VIRT + '/core.js', langPath: VIRT, gzip: true, workerBlobURL: false, cacheMethod: 'none' });
+      worker = await root.Tesseract.createWorker('deu', 1, { workerPath: embeddedWorkerUrl(), corePath: VIRT + '/core.js', langPath: VIRT, gzip: true, workerBlobURL: false, cacheMethod: 'none', logger: ocrLogger });
     } else {
       if (!root.Tesseract) { tessLoading = tessLoading || loadScript('lib/tesseract.min.js'); await tessLoading; }
       const base = new URL('lib/', location.href).href;
-      worker = await root.Tesseract.createWorker('deu', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, cacheMethod: 'none', workerBlobURL: false });
+      worker = await root.Tesseract.createWorker('deu', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, cacheMethod: 'none', workerBlobURL: false, logger: ocrLogger });
     }
     return worker;
   }
@@ -288,7 +290,9 @@
   async function ocrCanvas(cv, onStatus) {
     cv = prepOcr(cv);
     const w = await ocrWorker(onStatus);
-    const r = await w.recognize(cv);
+    ocrProg = (p) => onStatus && onStatus('Texterkennung ' + Math.round(p * 100) + ' %', p);
+    let r;
+    try { r = await w.recognize(cv); } finally { ocrProg = null; }
     const lines = [];
     (r.data.blocks || []).forEach((bk) => {
       (bk.paragraphs || []).forEach((p, pi) => (p.lines || []).forEach((l, li) => lines.push({ t: l.text.trim(), hgt: l.bbox.y1 - l.bbox.y0, blankBefore: li === 0 })));
@@ -315,7 +319,8 @@
     const pdf = await lib.getDocument({ data: u8, isEvalSupported: false }).promise;
     const out = [];
     for (let i = 1; i <= pdf.numPages; i++) {
-      onStatus && onStatus('PDF-Seite ' + i + ' von ' + pdf.numPages + ' …');
+      const N = pdf.numPages;
+      onStatus && onStatus('Seite ' + i + ' von ' + N, (i - 1) / N);
       const page = await pdf.getPage(i);
       const tc = await page.getTextContent();
       const items = tc.items.filter((it) => it.str !== undefined);
@@ -324,8 +329,8 @@
         const vp = page.getViewport({ scale: 2 });
         const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
         await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-        onStatus && onStatus('Texterkennung Seite ' + i + ' …');
-        const ps = await ocrCanvas(cv, onStatus);
+        onStatus && onStatus('Seite ' + i + ' von ' + N + ': Texterkennung', (i - 1) / N);
+        const ps = await ocrCanvas(cv, (t, f) => onStatus && onStatus('Seite ' + i + ' von ' + N + ': ' + t, (i - 1 + (f || 0)) / N));
         if (ps.length) ps[0].blankBefore = true;
         out.push.apply(out, ps);
         continue;

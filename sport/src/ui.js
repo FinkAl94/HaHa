@@ -39,11 +39,18 @@
     if (els[0]) els[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
     return els.length;
   }
-  function busy(on, txt) {
+  // Warten mit echtem Fortschritt: o.step/o.steps (Schritt x von y), o.items (Liste mit Stand), o.frac (0…1, nur wenn bekannt)
+  function busy(on, txt, o) {
     let b = $('.busy');
     if (!on) { if (b) b.remove(); return; }
-    if (!b) { b = document.createElement('div'); b.className = 'busy'; b.innerHTML = '<div class="spin"></div><div class="bt"></div>'; document.body.appendChild(b); }
+    o = o || {};
+    if (!b) { b = document.createElement('div'); b.className = 'busy'; b.innerHTML = '<div class="bbox"><div class="spin"></div><div class="bs"></div><div class="bt"></div><div class="bbar hidden"><i></i></div><div class="bp"></div><ul class="bl"></ul></div>'; document.body.appendChild(b); }
+    $('.bs', b).textContent = o.step ? 'Schritt ' + o.step + ' von ' + o.steps + (o.stepName ? ': ' + o.stepName : '') : '';
     $('.bt', b).textContent = txt || 'Bitte warten …';
+    const has = typeof o.frac === 'number';
+    $('.bbar', b).classList.toggle('hidden', !has);
+    if (has) { const pc = Math.max(0, Math.min(100, Math.floor(o.frac * 100))); $('.bbar i', b).style.width = pc + '%'; $('.bbar', b).setAttribute('aria-valuenow', pc); $('.bp', b).textContent = pc + ' % erledigt'; } else $('.bp', b).textContent = '';
+    $('.bl', b).innerHTML = (o.items || []).map((it) => '<li class="' + it.st + '">' + (it.st === 'done' ? ic('check', 16) : it.st === 'now' ? '<span class="dot now"></span>' : '<span class="dot"></span>') + esc(it.name) + '</li>').join('');
   }
   function range(a, b, unit) {
     if (a === undefined) a = null; if (b === undefined) b = null;
@@ -240,11 +247,12 @@
     $('#p-no', s).onclick = () => close();
     $('#p-ok', s).onclick = async () => {
       const withImg = nImg && $('#p-img', s).checked;
-      close(); busy(true, 'PDF wird erstellt …');
+      close(); busy(true, 'PDF wird erstellt …', games.length > 1 ? { frac: 0 } : {});
       try {
         const c = st().cats; let missing = 0;
         const items = [];
         for (const g of games) {
+          if (games.length > 1) busy(true, 'Spiel ' + (items.length + 1) + ' von ' + games.length + ': ' + g.name, { frac: items.length / games.length });
           const images = [];
           if (withImg) for (const b of g.bilder) { const x = await Store.loadImage(b.id); if (x) images.push(x); else missing++; }
           items.push({ game: g, catNames: g.kats.filter((k) => c[k] && !c[k].del).map((k) => c[k].name), images: images });
@@ -550,11 +558,14 @@
   }
   async function importFiles(files) {
     if (!files.length) return;
-    const cands = [];
-    for (const f of files) {
+    const cands = [], N = files.length;
+    const show = (k, t, frac) => busy(true, (N > 1 ? 'Datei ' + (k + 1) + ' von ' + N + ': ' : '') + files[k].name + (t ? ' – ' + t : ''),
+      { step: 2, steps: 3, stepName: 'Dateien lesen', frac: (k + (frac || 0)) / N, items: N > 1 ? files.map((x, j) => ({ name: x.name, st: j < k ? 'done' : j === k ? 'now' : 'todo' })) : [] });
+    for (let k = 0; k < N; k++) {
+      const f = files[k];
       try {
-        busy(true, f.name + ' wird gelesen …');
-        const r = await Importer.readFile(f, (t) => busy(true, f.name + ': ' + t));
+        show(k, 'wird gelesen …', 0);
+        const r = await Importer.readFile(f, (t, fr) => show(k, t, fr));
         if (r.json) { busy(false); await mergeJson(r.json); continue; }
         if (r.games) {
           r.games.forEach((g) => {
@@ -567,9 +578,11 @@
         parts.forEach((c) => { c.file = f.name; });
         if (r.sourceImage && parts.length) parts[0].imgs.push({ blob: r.sourceImage, src: true });
         cands.push.apply(cands, parts);
-      } catch (e) { toast(f.name + ': ' + (e.message || e), 5000); } finally { busy(false); }
+      } catch (e) { toast(f.name + ': ' + (e.message || e), 5000); }
     }
+    busy(false);
     if (cands.length) preview(cands);
+    else toast('Keine Spiele erkannt', { sub: 'In den Dateien wurde kein Spieltext gefunden. Du kannst ein Spiel auch von Hand anlegen.' });
   }
   function preview(cands) {
     const existing = new Set(Core.games(st()).map((g) => Core.fold(g.name)));
@@ -581,7 +594,9 @@
     });
     const all = [];
     const s = sheet('Import prüfen',
-      '<p class="hint">Prüfe die erkannten Spiele. Namen kannst du hier ändern, alles andere später über „Bearbeiten“. Falsch getrennte Teile mit „↑ verbinden“ zusammenfügen.</p>' +
+      '<div class="steps"><span class="done">' + ic('check', 14) + ' Dateien gewählt</span><span class="done">' + ic('check', 14) + ' gelesen</span><span class="now">3 Prüfen und übernehmen</span></div>' +
+      '<div class="box sum" id="i-sum"></div>' +
+      '<p class="hint">Namen kannst du hier ändern, alles andere später über „Bearbeiten“. Falsch getrennte Teile mit „↑ verbinden“ zusammenfügen.</p>' +
       '<details class="dsec"><summary class="hint">Allen übernommenen Spielen eine Kategorie zuordnen (optional)</summary><div class="chipset" id="i-kats"></div></details>' +
       '<div id="i-list"></div><div class="btnrow"><button class="btn" id="i-one">Alles als ein Spiel</button></div>',
       { foot: '<button class="btn" id="i-cancel">Abbrechen</button><button class="btn primary" id="i-ok"></button>' });
@@ -604,13 +619,18 @@
           (c.imgs.length ? '<div class="cimgs">' + c.imgs.map((im, k) => '<label><img src="' + im.url + '" alt=""><span><input type="checkbox" data-img="' + k + '"' + (im.on ? ' checked' : '') + '>' + (im.src ? 'Scan anhängen' : 'anhängen') + '</span></label>').join('') + '</div>' : '') +
           '</div>';
       }).join('');
-      const n = cands.filter((c) => c.on).length;
-      $('#i-ok', s).textContent = n + ' Spiel' + (n === 1 ? '' : 'e') + ' übernehmen'; $('#i-ok', s).disabled = !n;
+      upd();
     };
+    function upd() {
+      const n = cands.filter((c) => c.on).length, d = cands.filter((c) => c.dup).length;
+      $('#i-ok', s).textContent = n ? (n === 1 ? '1 Spiel' : n + ' Spiele') + ' übernehmen' : 'Nichts ausgewählt'; $('#i-ok', s).disabled = !n;
+      $('#i-sum', s).innerHTML = '<b>' + cands.length + ' erkannt</b>' + (d ? ' · ' + d + ' schon vorhanden' : '') + ' · <b>' + n + ' ausgewählt</b>' +
+        (n ? '' : '<br>Setze links ein Häkchen bei den Spielen, die du übernehmen willst.');
+    }
     draw();
     $('#i-list', s).addEventListener('change', (e) => {
       const el = e.target.closest('.cand'); if (!el) return; const c = cands[+el.dataset.i];
-      if (e.target.dataset.a === 'on') { c.on = e.target.checked; el.classList.toggle('off', !c.on); const n = cands.filter((x) => x.on).length; $('#i-ok', s).textContent = n + ' Spiel' + (n === 1 ? '' : 'e') + ' übernehmen'; $('#i-ok', s).disabled = !n; }
+      if (e.target.dataset.a === 'on') { c.on = e.target.checked; el.classList.toggle('off', !c.on); upd(); }
       else if (e.target.dataset.img !== undefined) c.imgs[+e.target.dataset.img].on = e.target.checked;
       else if (e.target.type === 'text') c.name = e.target.value.trim() || c.name;
     });
@@ -632,11 +652,12 @@
     };
     $('#i-cancel', s).onclick = () => close();
     $('#i-ok', s).onclick = async () => {
-      busy(true, 'Spiele werden übernommen …');
+      const todo = cands.filter((c) => c.on).length;
       let n = 0; const ids = [];
       try {
         for (const c of cands) {
           if (!c.on) continue;
+          busy(true, 'Spiel ' + (n + 1) + ' von ' + todo + ': ' + c.name, { step: 3, steps: 3, stepName: 'Übernehmen', frac: n / todo });
           const kats = new Set(all.concat(c.sug));
           (c.katRefs || []).forEach((k) => kats.add(k.id || newCat(k.newName).id));
           const bilder = [];
@@ -698,8 +719,8 @@
         if (b.dataset.a === 'photo') {
           const fs = await pickFiles({ accept: 'image/*', capture: true }); if (!fs.length) return;
           try {
-            busy(true, 'Texterkennung …');
-            const r = await Importer.readFile(fs[0], (t) => busy(true, t));
+            busy(true, 'Foto wird gelesen …', { step: 2, steps: 3, stepName: 'Text erkennen', frac: 0 });
+            const r = await Importer.readFile(fs[0], (t, fr) => busy(true, t, { step: 2, steps: 3, stepName: 'Text erkennen', frac: fr || 0 }));
             const parts = Importer.split(r.paras); parts.forEach((c) => { c.file = 'Foto'; });
             if (parts.length) parts[0].imgs.push({ blob: fs[0], src: true });
             busy(false); if (parts.length) preview(parts); else toast('Kein Text erkannt.');

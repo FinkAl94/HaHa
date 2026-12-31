@@ -145,7 +145,22 @@ input[type=checkbox]{width:auto;min-height:0;transform:scale(1.25);margin:0 8px 
 #toast .ta{border:0;background:none;color:#a5d6a7;font-weight:700;padding:8px;border-radius:8px;white-space:nowrap}
 .g.new{animation:hl 4s ease-out}
 @keyframes hl{0%,60%{box-shadow:0 0 0 3px var(--star)}100%{box-shadow:0 1px 2px rgba(0,0,0,.05)}}
-.busy{position:fixed;inset:0;background:rgba(255,255,255,.75);z-index:95;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;font-weight:650;text-align:center;padding:24px}
+.busy{position:fixed;inset:0;background:rgba(28,36,32,.35);z-index:95;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;font-weight:650;text-align:center;padding:24px}
+.bbox{background:#fff;border-radius:16px;padding:24px;min-width:min(320px,calc(100vw - 48px));max-width:420px;box-shadow:0 4px 24px rgba(0,0,0,.18);display:flex;flex-direction:column;align-items:center;gap:8px}
+.bs{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.bs:empty,.bp:empty,.bl:empty{display:none}
+.bt{word-break:break-word}
+.bbar{width:100%;height:8px;border-radius:8px;background:#dfe5e0;overflow:hidden;margin-top:8px}
+.bbar i{display:block;height:100%;width:0;background:var(--accent2);transition:width .3s}
+.bp{font-size:13.5px;color:var(--muted);font-weight:400}
+.bl{list-style:none;margin:8px 0 0;padding:0;align-self:stretch;text-align:left;font-weight:400;font-size:14px}
+.bl li{display:flex;align-items:center;gap:8px;padding:4px 0;color:var(--muted)}
+.bl li.done .ic{color:var(--accent2)} .bl li.now{color:var(--ink);font-weight:650}
+.bl .dot{width:16px;height:16px;border-radius:50%;border:2px solid #b8c2bb;flex:0 0 16px} .bl .dot.now{border-color:var(--accent2);border-top-color:transparent;animation:sp 1s linear infinite}
+.steps{display:flex;flex-wrap:wrap;gap:8px;font-size:13px;margin-top:8px}
+.steps span{display:inline-flex;align-items:center;gap:4px;padding:0 8px;line-height:24px;border-radius:12px;background:#eef2ef;color:var(--muted)}
+.steps .done{color:var(--accent2)} .steps .now{background:var(--accent2);color:#fff;font-weight:650}
+.box.sum{background:#f3f5f2}
 .spin{width:38px;height:38px;border:4px solid #c8e6c9;border-top-color:var(--accent2);border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 .hidden{display:none!important}
