@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const Core = root.Core, Store = root.Store, Importer = root.Importer;
-  const APP_VERSION = '0.3';
+  const APP_VERSION = '0.4';
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
