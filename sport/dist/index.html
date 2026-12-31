@@ -20,7 +20,7 @@ header{position:sticky;top:0;z-index:20;background:var(--accent);color:#fff;padd
 #sync{border:0;border-radius:14px;padding:4px 10px;font-size:12.5px;background:rgba(255,255,255,.16);color:#fff;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sync.err{background:#ffcdd2;color:#b71c1c} #sync.ask{background:#fff3c4;color:#6d4c00} #sync.off{background:rgba(255,255,255,.12);color:#e0f2e1}
 .searchrow{display:flex;gap:6px;padding:2px 12px 8px}
-#q{flex:1;border:0;border-radius:10px;padding:9px 12px;font-size:16px;min-width:0}
+#q{flex:1;border:0;border-radius:10px;padding:9px 12px 9px 40px;font-size:16px;min-width:0;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2366736b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") no-repeat 12px center}
 .qchips{display:flex;gap:6px;overflow-x:auto;padding:0 12px 10px;scrollbar-width:none}
 .qchips::-webkit-scrollbar{display:none}
 .qc{flex:0 0 auto;border:0;border-radius:16px;padding:6px 12px;background:rgba(255,255,255,.14);color:#fff;font-size:14px;white-space:nowrap}
@@ -61,6 +61,11 @@ main{padding:6px 10px 100px;max-width:860px;margin:0 auto}
 @keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
 .shead{display:flex;align-items:center;gap:8px;position:sticky;top:0;background:#fff;padding:12px 0 8px;border-bottom:1px solid var(--line);z-index:3}
 .shead h2{flex:1;margin:0;font-size:19px;line-height:1.25}
+.sbody.hasfoot{padding-bottom:0}
+.sfoot{position:sticky;bottom:0;z-index:3;display:flex;gap:8px;background:#fff;border-top:1px solid var(--line);margin-top:16px;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+.sfoot .btn{flex:1}
+.ferr{color:#c62828;font-size:13.5px;font-weight:650;margin-top:4px}
+[aria-invalid=true]{border-color:#c62828;outline:2px solid #c62828}
 .x{border:0;background:none;font-size:28px;line-height:1;color:var(--muted);padding:0 6px}
 label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px;font-weight:650}
 input,textarea,select{width:100%;font:inherit;padding:10px 12px;border:1px solid #cdd6cf;border-radius:10px;background:#fff;color:var(--ink)}
@@ -96,6 +101,14 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
 #viewer.big{display:block}#viewer.big img{max-width:none;max-height:none}
 #viewer .x{position:fixed;top:calc(8px + env(safe-area-inset-top));right:10px;color:#fff;font-size:36px;z-index:2}
 .menu .btn{display:block;width:100%;text-align:left;margin:8px 0}
+.menu .btn small{display:block;font-size:13px;color:var(--muted);margin-left:26px}
+.mh{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:16px 0 0}
+.katmore{display:flex;align-items:center;gap:8px;padding:8px 0 8px 36px;border-bottom:1px solid var(--line)}
+.katmore .hint{margin:0}
+.empty .et{font-size:18px;font-weight:700;color:var(--ink)}
+.ebtns{display:flex;flex-direction:column;gap:8px;max-width:320px;margin:16px auto 0}
+.btn.link{border:0;background:none;color:var(--accent2);text-decoration:underline;font-size:14px}
+#list.isempty{columns:auto!important}
 .hint{font-size:13.5px;color:var(--muted);margin:8px 0}
 .box{background:var(--soft);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14.5px}
 .box.warn{background:#fff3e0}
@@ -133,7 +146,7 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
     <button id="sync" class="off">nicht verbunden</button>
     <button class="hbtn" id="menuBtn" aria-label="Menü">☰</button>
   </div>
-  <div class="searchrow"><input id="q" type="search" placeholder="🔍 Suchen: Name, Regeln, Material, Notizen, Kategorie …" autocomplete="off"></div>
+  <div class="searchrow"><input id="q" type="search" placeholder="Spiele durchsuchen" aria-label="Spiele durchsuchen (Name, Regeln, Material, Notizen, Kategorie)" autocomplete="off"></div>
   <div class="qchips" id="qchips"></div>
 </header>
 <main><div class="count" id="count"></div><div id="list"></div></main>
@@ -1359,7 +1372,8 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
   function sheet(title, html, opts) {
     opts = opts || {};
     const s = document.createElement('div'); s.className = 'sheet';
-    s.innerHTML = '<div class="sbody"><div class="shead"><h2>' + title + '</h2>' + (opts.head || '') + '<button class="x" aria-label="Schließen">×</button></div><div class="sc">' + html + '</div></div>';
+    s.innerHTML = '<div class="sbody' + (opts.foot ? ' hasfoot' : '') + '"><div class="shead"><h2>' + title + '</h2>' + (opts.head || '') + '<button class="x" aria-label="Schließen">×</button></div><div class="sc">' + html + '</div>' +
+      (opts.foot ? '<div class="sfoot">' + opts.foot + '</div>' : '') + '</div>';
     s.addEventListener('click', (e) => { if (e.target === s) close(); });
     $('.x', s).onclick = () => close();
     document.body.appendChild(s); document.body.classList.add('noscroll');
@@ -1386,7 +1400,8 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
     let h = '<button class="qc' + (F.fav ? ' on' : '') + '" data-t="fav">⭐ Favoriten</button>' +
       '<button class="qc' + (F.tpt ? ' on' : '') + '" data-t="tpt">TPT</button>' +
       '<button class="qc' + (n ? ' on' : '') + '" data-t="filter">Filter' + (n ? ' (' + n + ')' : ' …') + '</button>';
-    Core.cats(st()).forEach((c) => { h += '<button class="qc' + (F.kats.indexOf(c.id) >= 0 ? ' on' : '') + '" data-k="' + c.id + '"><span class="cd" style="background:' + c.color + '"></span>' + esc(c.name) + '</button>'; });
+    Core.cats(st()).filter((c) => F.kats.indexOf(c.id) >= 0).forEach((c) => { h += '<button class="qc on" data-k="' + c.id + '" aria-label="' + esc(c.name) + ' – antippen zum Entfernen"><span class="cd" style="background:' + c.color + '"></span>' + esc(c.name) + ' ×</button>'; });
+    h += '<button class="qc" data-t="kat">Kategorie …</button>';
     $('#qchips').innerHTML = h;
   }
   function render() {
@@ -1410,10 +1425,11 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
         (g.kurz ? '<div class="k">' + esc(g.kurz) + '</div>' : '') + (meta.length ? '<div class="meta">' + meta.map((m) => '<span>' + m + '</span>').join('') + '</div>' : '') +
         '</div><div class="tog"><button class="tb' + (g.fav ? ' on' : '') + '" data-f="fav" aria-label="Favorit">⭐</button><button class="tb tpt' + (g.tpt ? ' on' : '') + '" data-f="tpt" aria-label="TPT">TPT</button></div></div>';
     });
-    if (!all.length) h = '<div class="empty"><p><b>Noch keine Spiele.</b></p><p>Tippe auf <b>+</b>, um ein Spiel anzulegen oder Dateien zu importieren.</p>' +
-      (Store.status().st === 'off' ? '<p>Oder verbinde zuerst deine Speicherdatei (oben rechts), wenn du schon Spiele auf einem anderen Gerät hast.</p>' : '') + '</div>';
+    if (!all.length) h = '<div class="empty"><p class="et">Noch keine Spiele</p><p>Leg dein erstes Spiel an oder hol Spiele aus Dateien.</p>' +
+      '<div class="ebtns"><button class="btn primary" data-e="new">Spiel anlegen</button><button class="btn" data-e="import">Dateien importieren</button>' +
+      (Store.status().st === 'off' ? '<button class="btn link" data-e="loc">Spiele schon auf einem anderen Gerät? Speicherort verbinden</button>' : '') + '</div></div>';
     else if (!list.length) h = '<div class="empty">Kein Spiel passt zu Suche und Filter.</div>';
-    $('#list').innerHTML = h;
+    $('#list').innerHTML = h; $('#list').classList.toggle('isempty', !list.length);
     $('#az').innerHTML = list.length > 15 && letters.length > 3 ? letters.map((l) => '<a href="#L-' + l + '">' + l + '</a>').join('') : '';
   }
   function toggleFlag(id, f) {
@@ -1467,7 +1483,7 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
     const nImg = games.reduce((s, g) => s + g.bilder.length, 0);
     const s = sheet('PDF-Auszug', '<p class="hint">' + (games.length === 1 ? 'Alles zu „' + esc(games[0].name) + '“ auf A4.' : games.length + ' Spiele, jedes beginnt auf einer neuen Seite (A4).') + '</p>' +
       (nImg ? '<label style="font-weight:400;color:var(--ink)"><input type="checkbox" id="p-img" checked>Skizzen / Bilder mitnehmen (' + nImg + ')</label>' : '<p class="hint">Keine Bilder vorhanden.</p>') +
-      '<div class="btnrow"><button class="btn" id="p-no">Abbrechen</button><button class="btn primary" id="p-ok">PDF erstellen</button></div>');
+      '', { foot: '<button class="btn" id="p-no">Abbrechen</button><button class="btn primary" id="p-ok">PDF erstellen</button>' });
     $('#p-no', s).onclick = () => close();
     $('#p-ok', s).onclick = async () => {
       const withImg = nImg && $('#p-img', s).checked;
@@ -1515,7 +1531,7 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
     let intens = g.intens;
     const v = (x) => x === null || x === undefined ? '' : esc(x);
     const s = sheet(old ? 'Spiel bearbeiten' : 'Neues Spiel',
-      '<label>Name *</label><input id="e-name" value="' + v(g.name) + '">' +
+      '<label for="e-name">Name *</label><input id="e-name" value="' + v(g.name) + '" aria-describedby="e-name-err"><div class="ferr hidden" id="e-name-err">Bitte gib dem Spiel einen Namen.</div>' +
       '<div class="dtogs"><button type="button" class="dtog f' + (g.fav ? ' on' : '') + '" data-f="fav">⭐ Favorit</button><button type="button" class="dtog t' + (g.tpt ? ' on' : '') + '" data-f="tpt">TPT</button></div>' +
       '<label>Kurzbeschreibung</label><textarea id="e-kurz" rows="2">' + v(g.kurz) + '</textarea>' +
       '<label>Ablauf / Regeln</label><textarea id="e-ablauf" rows="7">' + v(g.ablauf) + '</textarea>' +
@@ -1530,8 +1546,8 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
       '<label>Notizen</label><textarea id="e-notizen" rows="3" placeholder="z. B. Sicherheitshinweise, was gut lief …">' + v(g.notizen) + '</textarea>' +
       '<label>Skizzen / Bilder</label><div class="imgs" id="e-imgs"></div>' +
       '<div class="btnrow"><button type="button" class="btn" id="e-cam">📷 Foto aufnehmen</button><button type="button" class="btn" id="e-pick">🖼 Bild wählen</button></div>' +
-      '<div class="btnrow"><button class="btn" id="e-cancel">Abbrechen</button><button class="btn primary" id="e-save">Speichern</button></div>' +
-      (old ? '<div class="btnrow"><button class="btn danger" id="e-del">Spiel löschen</button></div>' : ''));
+      (old ? '<div class="btnrow"><button class="btn danger" id="e-del">Spiel löschen</button></div>' : ''),
+      { foot: '<button class="btn" id="e-cancel">Abbrechen</button><button class="btn primary" id="e-save">Speichern</button>' });
     const flags = { fav: g.fav, tpt: g.tpt };
     $$('.dtog', s).forEach((b) => { b.onclick = () => { flags[b.dataset.f] = !flags[b.dataset.f]; b.classList.toggle('on', flags[b.dataset.f]); }; });
     $('#e-ohne', s).onchange = (e) => { $('#e-material', s).disabled = e.target.checked; };
@@ -1566,7 +1582,10 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
     if (old) $('#e-del', s).onclick = () => confirmBox('„' + esc(old.name) + '“ wirklich löschen?', 'Löschen', () => { Core.delGame(st(), id); Store.commit(); close(); render(); toast('Gelöscht'); });
     $('#e-save', s).onclick = async () => {
       const name = $('#e-name', s).value.trim();
-      if (!name) { toast('Bitte einen Namen eingeben.'); $('#e-name', s).focus(); return; }
+      if (!name) {
+        const ni = $('#e-name', s); ni.setAttribute('aria-invalid', 'true'); $('#e-name-err', s).classList.remove('hidden');
+        ni.scrollIntoView({ block: 'center' }); ni.focus(); return;
+      }
       const nv = (k) => { const x = $('#e-' + k, s).value; return x === '' ? null : Number(x); };
       const ng = {
         id: id || Core.uid('s'), name: name, kurz: $('#e-kurz', s).value, ablauf: $('#e-ablauf', s).value, varianten: $('#e-varianten', s).value,
@@ -1580,6 +1599,7 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
       Core.putGame(st(), ng); await Store.commit(); close(); render();
       toast('Gespeichert');
     };
+    $('#e-name', s).addEventListener('input', (e) => { if (e.target.value.trim()) { e.target.removeAttribute('aria-invalid'); $('#e-name-err', s).classList.add('hidden'); } });
     if (!old) $('#e-name', s).focus();
   }
 
@@ -1593,8 +1613,8 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
       '<label>Material</label><label style="font-weight:400;color:var(--ink);margin-top:0"><input type="checkbox" id="f-ohne"' + (F.ohneMat ? ' checked' : '') + '>nur Spiele ohne Material</label>' +
       '<input id="f-mat" placeholder="Material enthält … (z. B. Ball, Matte)" value="' + esc(F.mat || '') + '"' + (F.ohneMat ? ' disabled' : '') + '>' +
       '<label>Kategorien</label><div class="chipset" id="f-kats">' + Core.cats(st()).map((c) => '<button class="kc' + (F.kats.indexOf(c.id) >= 0 ? ' sel' : '') + '" data-k="' + c.id + '"><i style="background:' + c.color + '"></i>' + esc(c.name) + '</button>').join('') + '</div>' +
-      '<p class="hint">Mehrere Kategorien: Es werden Spiele gezeigt, die in mindestens einer davon sind.</p>' +
-      '<div class="btnrow"><button class="btn" id="f-reset">Zurücksetzen</button><button class="btn primary" id="f-ok">Anzeigen</button></div>');
+      '<p class="hint">Mehrere Kategorien: Es werden Spiele gezeigt, die in mindestens einer davon sind.</p>',
+      { foot: '<button class="btn" id="f-reset">Zurücksetzen</button><button class="btn primary" id="f-ok">Anzeigen</button>' });
     let intens = F.intens; const kats = F.kats.slice();
     $('#f-int', s).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; intens = b.dataset.v; $$('#f-int button', s).forEach((x) => x.classList.toggle('sel', x === b)); };
     $('#f-ohne', s).onchange = (e) => { $('#f-mat', s).disabled = e.target.checked; };
@@ -1607,14 +1627,25 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
     };
   }
 
+  // ---------- Kategorie-Schnellauswahl (Kopfzeile) ----------
+  function katPick() {
+    const s = sheet('Nach Kategorie zeigen', '<div class="chipset" id="kp">' + Core.cats(st()).map((c) => '<button class="kc' + (F.kats.indexOf(c.id) >= 0 ? ' sel' : '') + '" data-k="' + c.id + '"><i style="background:' + c.color + '"></i>' + esc(c.name) + '</button>').join('') + '</div>' +
+      '<p class="hint">Mehrere Kategorien: Es werden Spiele gezeigt, die in mindestens einer davon sind. Kategorien bearbeitest du im Menü unter „Kategorien verwalten“.</p>',
+      { foot: '<button class="btn primary" id="kp-ok">Fertig</button>' });
+    $('#kp', s).onclick = (e) => { const b = e.target.closest('.kc'); if (!b) return; const i = F.kats.indexOf(b.dataset.k); if (i >= 0) F.kats.splice(i, 1); else F.kats.push(b.dataset.k); b.classList.toggle('sel', i < 0); saveF(); render(); };
+    $('#kp-ok', s).onclick = () => close();
+  }
+
   // ---------- Kategorien verwalten ----------
   function katSheet() {
-    const s = sheet('Kategorien', '<div id="kl"></div><div class="btnrow"><button class="btn primary" id="k-add">＋ Kategorie hinzufügen</button></div><p class="hint">Löschen entfernt nur die Kategorie, die Spiele bleiben erhalten.</p>', { onClose: render });
+    const s = sheet('Kategorien', '<p class="hint">Name antippen zum Umbenennen, Farbpunkt für die Farbe, ⋯ für Reihenfolge und Löschen.</p><div id="kl"></div>', { onClose: render, foot: '<button class="btn primary" id="k-add">＋ Kategorie hinzufügen</button>' });
     const draw = () => {
       const list = Core.cats(st()), gs = Core.games(st());
       $('#kl', s).innerHTML = list.map((c, i) => '<div class="katrow" data-id="' + c.id + '"><button class="sw" style="background:' + c.color + '" data-a="color" aria-label="Farbe"></button>' +
         '<input type="text" value="' + esc(c.name) + '"><span class="cnt">' + gs.filter((g) => g.kats.indexOf(c.id) >= 0).length + '</span>' +
-        '<button class="btn small" data-a="up"' + (i ? '' : ' disabled') + '>↑</button><button class="btn small danger" data-a="del">✕</button></div><div class="palette hidden" data-p="' + c.id + '"></div>').join('');
+        '<button class="btn small more" data-a="more" aria-label="Weitere Aktionen">⋯</button></div>' +
+        '<div class="katmore hidden" data-m="' + c.id + '"><button class="btn small" data-a="up"' + (i ? '' : ' disabled') + '>↑ nach oben</button><button class="btn small danger" data-a="del">Löschen</button><span class="hint">Die Spiele bleiben erhalten.</span></div>' +
+        '<div class="palette hidden" data-p="' + c.id + '"></div>').join('');
     };
     draw();
     $('#kl', s).addEventListener('change', (e) => {
@@ -1626,8 +1657,9 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
       const pb = e.target.closest('.palette button');
       if (pb) { const id = pb.parentNode.dataset.p; Core.putCat(st(), Object.assign({}, st().cats[id], { color: pb.dataset.c })); Store.commit(); draw(); return; }
       const b = e.target.closest('button'); if (!b) return;
-      const r = b.closest('.katrow'); if (!r) return;
-      const id = r.dataset.id, c = st().cats[id];
+      const r = b.closest('.katrow') || b.closest('.katmore'); if (!r) return;
+      const id = r.dataset.id || r.dataset.m, c = st().cats[id];
+      if (b.dataset.a === 'more') { $('[data-m="' + id + '"]', s).classList.toggle('hidden'); return; }
       if (b.dataset.a === 'color') { const p = $('[data-p="' + id + '"]', s); p.innerHTML = Core.COLORS.map((x) => '<button style="background:' + x + '" data-c="' + x + '"></button>').join(''); p.classList.toggle('hidden'); }
       if (b.dataset.a === 'del') confirmBox('Kategorie „' + esc(c.name) + '“ löschen? Die Spiele bleiben erhalten.', 'Löschen', () => { Core.delCat(st(), id); F.kats = F.kats.filter((k) => k !== id); saveF(); Store.commit(); draw(); });
       if (b.dataset.a === 'up') {
@@ -1680,15 +1712,19 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
   // ---------- Menü ----------
   function menu() {
     const s = sheet('Menü', '<div class="menu">' +
+      '<h3 class="mh">Spiele</h3>' +
       '<button class="btn" data-a="new">＋ Neues Spiel</button>' +
-      '<button class="btn" data-a="import">📥 Dateien importieren (PDF, Word, PowerPoint, Text, Foto, Excel)</button>' +
-      '<button class="btn" data-a="kat">🏷 Kategorien verwalten</button>' +
-      '<button class="btn" data-a="loc">☁️ Speicherort (Google Drive / OneDrive)</button>' +
-      '<button class="btn" data-a="pdflist">📄 Angezeigte Spiele als PDF (je Spiel eine Seite)</button>' +
+      '<button class="btn" data-a="import">📥 Dateien importieren<small>PDF, Word, PowerPoint, Text, Foto, Excel</small></button>' +
+      '<h3 class="mh">Ausgeben</h3>' +
+      '<button class="btn" data-a="pdflist">📄 Angezeigte Spiele als PDF<small>je Spiel eine Seite</small></button>' +
       '<button class="btn" data-a="xlsx">📊 Als Excel exportieren</button>' +
+      '<h3 class="mh">Einstellungen</h3>' +
+      '<button class="btn" data-a="kat">🏷 Kategorien verwalten</button>' +
+      '<button class="btn" data-a="loc">☁️ Speicherort<small>Google Drive / OneDrive</small></button>' +
+      '<h3 class="mh">Sicherung und Vorlagen</h3>' +
+      '<button class="btn" data-a="backup">💾 Sicherung speichern<small>JSON + Bilder-ZIP</small></button>' +
+      '<button class="btn" data-a="restore">♻️ Sicherung einlesen<small>JSON oder Bilder-ZIP</small></button>' +
       '<button class="btn" data-a="tpl">📄 Excel-Vorlage für den Import</button>' +
-      '<button class="btn" data-a="backup">💾 Sicherung speichern (JSON + Bilder-ZIP)</button>' +
-      '<button class="btn" data-a="restore">♻️ Sicherung einlesen (JSON oder Bilder-ZIP)</button>' +
       '</div><p class="hint">Spielesammlung ' + APP_VERSION + ' · ' + Core.games(st()).length + ' Spiele · ' + Core.cats(st()).length + ' Kategorien</p>');
     s.addEventListener('click', async (e) => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
@@ -1770,8 +1806,8 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
     const s = sheet('Import prüfen',
       '<p class="hint">Prüfe die erkannten Spiele. Namen kannst du hier ändern, alles andere später über „Bearbeiten“. Falsch getrennte Teile mit „↑ verbinden“ zusammenfügen.</p>' +
       '<details class="dsec"><summary class="hint">Allen übernommenen Spielen eine Kategorie zuordnen (optional)</summary><div class="chipset" id="i-kats"></div></details>' +
-      '<div id="i-list"></div><div class="btnrow"><button class="btn" id="i-one">Alles als ein Spiel</button></div>' +
-      '<div class="btnrow"><button class="btn" id="i-cancel">Abbrechen</button><button class="btn primary" id="i-ok"></button></div>');
+      '<div id="i-list"></div><div class="btnrow"><button class="btn" id="i-one">Alles als ein Spiel</button></div>',
+      { foot: '<button class="btn" id="i-cancel">Abbrechen</button><button class="btn primary" id="i-ok"></button>' });
     const ik = $('#i-kats', s); ik.innerHTML = catChips(all); bindCatChips(ik, all);
     const draw = () => {
       $('#i-list', s).innerHTML = cands.map((c, i) => {
@@ -1857,12 +1893,15 @@ input[type=checkbox]{width:auto;transform:scale(1.25);margin:0 8px 0 2px;vertica
     $('#qchips').addEventListener('click', (e) => {
       const b = e.target.closest('.qc'); if (!b) return;
       if (b.dataset.t === 'filter') return filterSheet();
+      if (b.dataset.t === 'kat') return katPick();
       if (b.dataset.t) F[b.dataset.t] = !F[b.dataset.t];
       if (b.dataset.k) { const i = F.kats.indexOf(b.dataset.k); if (i >= 0) F.kats.splice(i, 1); else F.kats.push(b.dataset.k); }
       saveF(); render();
     });
     $('#count').addEventListener('click', (e) => { if (e.target.id === 'resetF') { e.preventDefault(); Object.assign(F, { q: '', fav: false, tpt: false, kats: [], n: null, jg: null, dauer: null, intens: '', ohneMat: false, mat: '' }); $('#q').value = ''; saveF(); render(); } });
     $('#list').addEventListener('click', (e) => {
+      const eb = e.target.closest('[data-e]');
+      if (eb) { if (eb.dataset.e === 'new') edit(null); if (eb.dataset.e === 'import') importFlow(); if (eb.dataset.e === 'loc') locSheet(); return; }
       const row = e.target.closest('.g'); if (!row) return;
       const t = e.target.closest('.tb');
       if (t) { e.stopPropagation(); toggleFlag(row.dataset.id, t.dataset.f); return; }

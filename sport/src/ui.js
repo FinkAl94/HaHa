@@ -102,7 +102,8 @@
     let h = '<button class="qc' + (F.fav ? ' on' : '') + '" data-t="fav">⭐ Favoriten</button>' +
       '<button class="qc' + (F.tpt ? ' on' : '') + '" data-t="tpt">TPT</button>' +
       '<button class="qc' + (n ? ' on' : '') + '" data-t="filter">Filter' + (n ? ' (' + n + ')' : ' …') + '</button>';
-    Core.cats(st()).forEach((c) => { h += '<button class="qc' + (F.kats.indexOf(c.id) >= 0 ? ' on' : '') + '" data-k="' + c.id + '"><span class="cd" style="background:' + c.color + '"></span>' + esc(c.name) + '</button>'; });
+    Core.cats(st()).filter((c) => F.kats.indexOf(c.id) >= 0).forEach((c) => { h += '<button class="qc on" data-k="' + c.id + '" aria-label="' + esc(c.name) + ' – antippen zum Entfernen"><span class="cd" style="background:' + c.color + '"></span>' + esc(c.name) + ' ×</button>'; });
+    h += '<button class="qc" data-t="kat">Kategorie …</button>';
     $('#qchips').innerHTML = h;
   }
   function render() {
@@ -126,10 +127,11 @@
         (g.kurz ? '<div class="k">' + esc(g.kurz) + '</div>' : '') + (meta.length ? '<div class="meta">' + meta.map((m) => '<span>' + m + '</span>').join('') + '</div>' : '') +
         '</div><div class="tog"><button class="tb' + (g.fav ? ' on' : '') + '" data-f="fav" aria-label="Favorit">⭐</button><button class="tb tpt' + (g.tpt ? ' on' : '') + '" data-f="tpt" aria-label="TPT">TPT</button></div></div>';
     });
-    if (!all.length) h = '<div class="empty"><p><b>Noch keine Spiele.</b></p><p>Tippe auf <b>+</b>, um ein Spiel anzulegen oder Dateien zu importieren.</p>' +
-      (Store.status().st === 'off' ? '<p>Oder verbinde zuerst deine Speicherdatei (oben rechts), wenn du schon Spiele auf einem anderen Gerät hast.</p>' : '') + '</div>';
+    if (!all.length) h = '<div class="empty"><p class="et">Noch keine Spiele</p><p>Leg dein erstes Spiel an oder hol Spiele aus Dateien.</p>' +
+      '<div class="ebtns"><button class="btn primary" data-e="new">Spiel anlegen</button><button class="btn" data-e="import">Dateien importieren</button>' +
+      (Store.status().st === 'off' ? '<button class="btn link" data-e="loc">Spiele schon auf einem anderen Gerät? Speicherort verbinden</button>' : '') + '</div></div>';
     else if (!list.length) h = '<div class="empty">Kein Spiel passt zu Suche und Filter.</div>';
-    $('#list').innerHTML = h;
+    $('#list').innerHTML = h; $('#list').classList.toggle('isempty', !list.length);
     $('#az').innerHTML = list.length > 15 && letters.length > 3 ? letters.map((l) => '<a href="#L-' + l + '">' + l + '</a>').join('') : '';
   }
   function toggleFlag(id, f) {
@@ -327,14 +329,25 @@
     };
   }
 
+  // ---------- Kategorie-Schnellauswahl (Kopfzeile) ----------
+  function katPick() {
+    const s = sheet('Nach Kategorie zeigen', '<div class="chipset" id="kp">' + Core.cats(st()).map((c) => '<button class="kc' + (F.kats.indexOf(c.id) >= 0 ? ' sel' : '') + '" data-k="' + c.id + '"><i style="background:' + c.color + '"></i>' + esc(c.name) + '</button>').join('') + '</div>' +
+      '<p class="hint">Mehrere Kategorien: Es werden Spiele gezeigt, die in mindestens einer davon sind. Kategorien bearbeitest du im Menü unter „Kategorien verwalten“.</p>',
+      { foot: '<button class="btn primary" id="kp-ok">Fertig</button>' });
+    $('#kp', s).onclick = (e) => { const b = e.target.closest('.kc'); if (!b) return; const i = F.kats.indexOf(b.dataset.k); if (i >= 0) F.kats.splice(i, 1); else F.kats.push(b.dataset.k); b.classList.toggle('sel', i < 0); saveF(); render(); };
+    $('#kp-ok', s).onclick = () => close();
+  }
+
   // ---------- Kategorien verwalten ----------
   function katSheet() {
-    const s = sheet('Kategorien', '<div id="kl"></div><div class="btnrow"><button class="btn primary" id="k-add">＋ Kategorie hinzufügen</button></div><p class="hint">Löschen entfernt nur die Kategorie, die Spiele bleiben erhalten.</p>', { onClose: render });
+    const s = sheet('Kategorien', '<p class="hint">Name antippen zum Umbenennen, Farbpunkt für die Farbe, ⋯ für Reihenfolge und Löschen.</p><div id="kl"></div>', { onClose: render, foot: '<button class="btn primary" id="k-add">＋ Kategorie hinzufügen</button>' });
     const draw = () => {
       const list = Core.cats(st()), gs = Core.games(st());
       $('#kl', s).innerHTML = list.map((c, i) => '<div class="katrow" data-id="' + c.id + '"><button class="sw" style="background:' + c.color + '" data-a="color" aria-label="Farbe"></button>' +
         '<input type="text" value="' + esc(c.name) + '"><span class="cnt">' + gs.filter((g) => g.kats.indexOf(c.id) >= 0).length + '</span>' +
-        '<button class="btn small" data-a="up"' + (i ? '' : ' disabled') + '>↑</button><button class="btn small danger" data-a="del">✕</button></div><div class="palette hidden" data-p="' + c.id + '"></div>').join('');
+        '<button class="btn small more" data-a="more" aria-label="Weitere Aktionen">⋯</button></div>' +
+        '<div class="katmore hidden" data-m="' + c.id + '"><button class="btn small" data-a="up"' + (i ? '' : ' disabled') + '>↑ nach oben</button><button class="btn small danger" data-a="del">Löschen</button><span class="hint">Die Spiele bleiben erhalten.</span></div>' +
+        '<div class="palette hidden" data-p="' + c.id + '"></div>').join('');
     };
     draw();
     $('#kl', s).addEventListener('change', (e) => {
@@ -346,8 +359,9 @@
       const pb = e.target.closest('.palette button');
       if (pb) { const id = pb.parentNode.dataset.p; Core.putCat(st(), Object.assign({}, st().cats[id], { color: pb.dataset.c })); Store.commit(); draw(); return; }
       const b = e.target.closest('button'); if (!b) return;
-      const r = b.closest('.katrow'); if (!r) return;
-      const id = r.dataset.id, c = st().cats[id];
+      const r = b.closest('.katrow') || b.closest('.katmore'); if (!r) return;
+      const id = r.dataset.id || r.dataset.m, c = st().cats[id];
+      if (b.dataset.a === 'more') { $('[data-m="' + id + '"]', s).classList.toggle('hidden'); return; }
       if (b.dataset.a === 'color') { const p = $('[data-p="' + id + '"]', s); p.innerHTML = Core.COLORS.map((x) => '<button style="background:' + x + '" data-c="' + x + '"></button>').join(''); p.classList.toggle('hidden'); }
       if (b.dataset.a === 'del') confirmBox('Kategorie „' + esc(c.name) + '“ löschen? Die Spiele bleiben erhalten.', 'Löschen', () => { Core.delCat(st(), id); F.kats = F.kats.filter((k) => k !== id); saveF(); Store.commit(); draw(); });
       if (b.dataset.a === 'up') {
@@ -400,15 +414,19 @@
   // ---------- Menü ----------
   function menu() {
     const s = sheet('Menü', '<div class="menu">' +
+      '<h3 class="mh">Spiele</h3>' +
       '<button class="btn" data-a="new">＋ Neues Spiel</button>' +
-      '<button class="btn" data-a="import">📥 Dateien importieren (PDF, Word, PowerPoint, Text, Foto, Excel)</button>' +
-      '<button class="btn" data-a="kat">🏷 Kategorien verwalten</button>' +
-      '<button class="btn" data-a="loc">☁️ Speicherort (Google Drive / OneDrive)</button>' +
-      '<button class="btn" data-a="pdflist">📄 Angezeigte Spiele als PDF (je Spiel eine Seite)</button>' +
+      '<button class="btn" data-a="import">📥 Dateien importieren<small>PDF, Word, PowerPoint, Text, Foto, Excel</small></button>' +
+      '<h3 class="mh">Ausgeben</h3>' +
+      '<button class="btn" data-a="pdflist">📄 Angezeigte Spiele als PDF<small>je Spiel eine Seite</small></button>' +
       '<button class="btn" data-a="xlsx">📊 Als Excel exportieren</button>' +
+      '<h3 class="mh">Einstellungen</h3>' +
+      '<button class="btn" data-a="kat">🏷 Kategorien verwalten</button>' +
+      '<button class="btn" data-a="loc">☁️ Speicherort<small>Google Drive / OneDrive</small></button>' +
+      '<h3 class="mh">Sicherung und Vorlagen</h3>' +
+      '<button class="btn" data-a="backup">💾 Sicherung speichern<small>JSON + Bilder-ZIP</small></button>' +
+      '<button class="btn" data-a="restore">♻️ Sicherung einlesen<small>JSON oder Bilder-ZIP</small></button>' +
       '<button class="btn" data-a="tpl">📄 Excel-Vorlage für den Import</button>' +
-      '<button class="btn" data-a="backup">💾 Sicherung speichern (JSON + Bilder-ZIP)</button>' +
-      '<button class="btn" data-a="restore">♻️ Sicherung einlesen (JSON oder Bilder-ZIP)</button>' +
       '</div><p class="hint">Spielesammlung ' + APP_VERSION + ' · ' + Core.games(st()).length + ' Spiele · ' + Core.cats(st()).length + ' Kategorien</p>');
     s.addEventListener('click', async (e) => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
@@ -577,12 +595,15 @@
     $('#qchips').addEventListener('click', (e) => {
       const b = e.target.closest('.qc'); if (!b) return;
       if (b.dataset.t === 'filter') return filterSheet();
+      if (b.dataset.t === 'kat') return katPick();
       if (b.dataset.t) F[b.dataset.t] = !F[b.dataset.t];
       if (b.dataset.k) { const i = F.kats.indexOf(b.dataset.k); if (i >= 0) F.kats.splice(i, 1); else F.kats.push(b.dataset.k); }
       saveF(); render();
     });
     $('#count').addEventListener('click', (e) => { if (e.target.id === 'resetF') { e.preventDefault(); Object.assign(F, { q: '', fav: false, tpt: false, kats: [], n: null, jg: null, dauer: null, intens: '', ohneMat: false, mat: '' }); $('#q').value = ''; saveF(); render(); } });
     $('#list').addEventListener('click', (e) => {
+      const eb = e.target.closest('[data-e]');
+      if (eb) { if (eb.dataset.e === 'new') edit(null); if (eb.dataset.e === 'import') importFlow(); if (eb.dataset.e === 'loc') locSheet(); return; }
       const row = e.target.closest('.g'); if (!row) return;
       const t = e.target.closest('.tb');
       if (t) { e.stopPropagation(); toggleFlag(row.dataset.id, t.dataset.f); return; }
