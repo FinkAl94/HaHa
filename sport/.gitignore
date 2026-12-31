@@ -5,3 +5,4 @@ dist/Spielesammlung.html
 *.apk
 *.xlsx
 *.zip
+*.keystore
