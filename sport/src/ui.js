@@ -151,7 +151,7 @@
     if (g.intens) facts.push(['Intensität', g.intens]);
     facts.push(['Material', g.ohneMat ? 'ohne Material' : (g.material || '–')]);
     const sec = (t, v) => v ? '<div class="dsec"><h3>' + t + '</h3><p>' + esc(v) + '</p></div>' : '';
-    const kat = g.kats.filter((k) => c[k] && !c[k].del).map((k) => '<span class="kc"><i style="background:' + c[k].color + '"></i>' + esc(c[k].name) + '</span>').join('');
+    const kat = g.kats.filter((k) => c[k] && !c[k].del).map((k) => '<button class="kc" data-k="' + k + '" title="Alle Spiele dieser Kategorie zeigen"><i style="background:' + c[k].color + '"></i>' + esc(c[k].name) + '</button>').join('');
     const s = sheet(esc(g.name),
       '<div class="dtogs"><button class="dtog f' + (g.fav ? ' on' : '') + '" data-f="fav">⭐ Favorit</button><button class="dtog t' + (g.tpt ? ' on' : '') + '" data-f="tpt">TPT</button></div>' +
       (kat ? '<div class="chipset" style="margin-top:10px">' + kat + '</div>' : '') +
@@ -160,6 +160,7 @@
       (g.bilder.length ? '<div class="dsec"><button class="btn" id="showImgs">🖼 Skizzen / Bilder anzeigen (' + g.bilder.length + ')</button><div class="imgs" id="imgBox"></div></div>' : '') +
       '<div class="btnrow"><button class="btn" id="pdf">📄 PDF-Auszug</button><button class="btn primary" id="edit">Bearbeiten</button></div>');
     $('#pdf', s).onclick = () => pdfSheet([g], g.name);
+    $$('.kc[data-k]', s).forEach((b) => { b.onclick = () => { F.kats = [b.dataset.k]; saveF(); closeAll(); render(); toast('Alle Spiele in „' + c[b.dataset.k].name + '“'); }; });
     $$('.dtog', s).forEach((b) => { b.onclick = () => { b.classList.toggle('on', toggleFlag(id, b.dataset.f)); }; });
     $('#edit', s).onclick = () => { close(); edit(id); };
     const si = $('#showImgs', s);
