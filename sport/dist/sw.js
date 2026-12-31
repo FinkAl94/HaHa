@@ -1,5 +1,5 @@
 // Offline-Cache. Bei Änderungen die Version erhöhen.
-const CACHE = 'spielesammlung-v1';
+const CACHE = 'spielesammlung-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 // lib/ (PDF, Texterkennung) wird beim ersten Gebrauch geladen und dann zwischengespeichert
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
