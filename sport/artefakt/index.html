@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Spielesammlung</title>
+<meta name="claude:search" content="Arbeitsseite der Sport-App Spielesammlung: aktuelle Version ausprobieren und als HTML-Datei für PC und Handy herunterladen. Grüne Kopfzeile, darunter die laufende App mit Beispielspielen. Enthält auch den Quellcode und die Bauanleitung für die Android-App.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e8f3e9;color:#1c2420;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:#1b5e20;color:#fff;padding:24px 16px}
+header>div,main{max-width:1240px;margin:auto}
+header>div{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+h1{font-size:32px;line-height:1.1;margin:0}
+header p{margin:4px 0 0}
+button{font:inherit;font-weight:600;min-height:48px;padding:8px 24px;border:0;border-radius:8px;background:#fff;color:#1b5e20;cursor:pointer}
+button:disabled{background:#c8dcc9;color:#37473a;cursor:default}
+button:focus-visible,summary:focus-visible{outline:3px solid #f9a825;outline-offset:2px}
+main{padding:16px}
+#msg{margin:0 0 16px;font-weight:600}
+#msg:empty{display:none}
+iframe{display:block;width:100%;height:min(80vh,900px);border:0;border-radius:8px;background:#fff}
+.note{margin:0 0 8px}
+h2{font-size:20px;margin:32px 0 8px}
+section{max-width:70ch}
+ol,ul{padding-left:24px;margin:0}
+li{margin:0 0 8px}
+</style>
+</head>
+<body>
+<header><div>
+  <div><h1>Spielesammlung</h1><p id="ver">App wird geladen …</p></div>
+  <button id="dl" disabled>HTML-Datei herunterladen</button>
+</div></header>
+<main>
+  <p id="msg" role="status"></p>
+  <p class="note">Vorschau mit Beispielspielen. Hier wird nichts gespeichert: Beim Schließen ist alles wieder weg.</p>
+  <iframe id="app" title="Vorschau der Spielesammlung"></iframe>
+  <section>
+    <h2>Neue Version auf Handy oder PC</h2>
+    <ol>
+      <li>In der bisherigen App im Menü „Sicherung speichern“ wählen.</li>
+      <li>Oben „HTML-Datei herunterladen“ antippen und die Datei öffnen.</li>
+      <li>Fehlen dort deine Spiele, im Menü „Sicherung einlesen“ wählen.</li>
+    </ol>
+    <h2>Android-App (APK)</h2>
+    <p>Claude-Seiten dürfen keine APK-Dateien zum Download anbieten. Die Android-App kommt deshalb als Datei im Chat. Der Quellcode, der Schlüssel und die Bauanleitung dafür liegen in dieser Seite, damit jede neue Version als Update passt.</p>
+    <h2>Privat halten</h2>
+    <p>Diese Seite nicht teilen, denn sie enthält den Schlüssel der Android-App. Deine echten Spiele und Bilder liegen nicht hier, sondern nur auf deinen Geräten und in deiner Cloud.</p>
+  </section>
+</main>
+<script>
+{
+  const $ = (i) => document.getElementById(i), NAME = 'Spielesammlung.html';
+  const say = (t) => { $('msg').textContent = t; };
+  // Läuft in der Vorschau vor der App: Speicher nur im Arbeitsspeicher, mit Beispielspielen.
+  function shim(seed) {
+    const S = { kv: new Map([['state', seed]]), img: new Map() };
+    const store = (m) => {
+      const rq = (r) => { const q = { result: r }; Promise.resolve().then(() => q.onsuccess && q.onsuccess()); return q; };
+      return { get: (k) => rq(m.get(k)), put: (v, k) => rq(void m.set(k, v)), delete: (k) => rq(void m.delete(k)), getAllKeys: () => rq([...m.keys()]) };
+    };
+    const db = { transaction: (n) => { const t = { objectStore: () => store(S[n]) }; setTimeout(() => t.oncomplete && t.oncomplete(), 0); return t; } };
+    const def = (k, v) => { try { Object.defineProperty(window, k, { value: v, configurable: true }); } catch (e) { /* bleibt */ } };
+    def('indexedDB', { open: () => { const q = { result: db }; setTimeout(() => q.onsuccess(), 0); return q; } });
+    const L = new Map();
+    def('localStorage', { getItem: (k) => (L.has(k) ? L.get(k) : null), setItem: (k, v) => L.set(k, String(v)), removeItem: (k) => L.delete(k) });
+    def('showDirectoryPicker', undefined);
+  }
+  let blob = null;
+  async function start() {
+    const [r, ex] = await Promise.all([fetch(NAME), fetch('beispiele.json').then((x) => x.text())]);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rd = r.body.getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; $('ver').textContent = 'App wird geladen … ' + (n / 1048576).toFixed(1).replace('.', ',') + ' MB'; }
+    blob = new Blob(parts, { type: 'text/html' });
+    const html = await blob.text(), v = /APP_VERSION = '([\d.]+)'/.exec(html);
+    $('ver').textContent = 'Version ' + (v ? v[1] : '?') + ' · ' + (blob.size / 1048576).toFixed(1).replace('.', ',') + ' MB · läuft offline';
+    const lit = JSON.stringify(ex).replace(/</g, '\\u003c');
+    $('app').srcdoc = html.replace(/<head>/i, () => '<head><script>(' + shim + ')(' + lit + ')<\/script>');
+    const d = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+    if (!d) { say('In dieser Ansicht geht der Download nicht. Öffne die Seite im Browser auf claude.ai.'); return; }
+    $('dl').disabled = false;
+    $('dl').onclick = async () => {
+      try { await d.save({ filename: NAME, data: blob }); say('„' + NAME + '“ wurde zum Speichern übergeben.'); } catch (e) {
+        say(e && e.code === 'declined' ? 'Nicht gespeichert.' : e && e.code === 'host_unavailable' ? 'Die Claude-App kann hier keine Dateien speichern. Öffne die Seite im Browser auf claude.ai.' : 'Der Download hat nicht geklappt. Versuch es noch einmal.');
+      }
+    };
+  }
+  start().catch((e) => { $('ver').textContent = 'App konnte nicht geladen werden'; say('Bitte die Seite neu laden. (' + (e.message || e) + ')'); });
+}
+</script>
+</body>
+</html>

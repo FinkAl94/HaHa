@@ -19,11 +19,12 @@ java -cp "$TOOLS/d8.jar" com.android.tools.r8.D8 --release --min-api 24 --lib "$
 (cd "$B/apk" && zip -q -0 base.apk classes.dex)
 python3 "$HERE/zipalign.py" "$B/apk/base.apk" "$B/apk/aligned.apk"
 # Fester Schlüssel: Nur mit demselben Schlüssel nimmt Android eine neue APK als Update an.
-# Er liegt außerhalb von build/apk (wird bei jedem Bau geleert) und gehört NICHT in dieses öffentliche Repository.
+# Er liegt in der privaten Claude-Seite „Spielesammlung“ und gehört NICHT in dieses öffentliche Repository.
 KS="${KEYSTORE:-$B/app.keystore}"
-[ -f "$KS" ] || echo "ACHTUNG: kein Schlüssel unter $KS – es wird ein neuer erzeugt. Diese APK ist KEIN Update, die alte App muss vorher deinstalliert werden." >&2
-[ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias app -keyalg RSA -keysize 2048 \
-  -validity 10000 -dname "CN=Spielesammlung" >/dev/null 2>&1
+SOLL="D4:B8:05:28:72:13:26:73:72:3E:66:B5:89:99:86:B7:59:9F:0F:44:8E:E2:86:CA:9E:65:A5:28:FC:83:00:45"
+[ -f "$KS" ] || { echo "Schlüssel fehlt: $KS. Aus der Claude-Seite auslesen (siehe LIESMICH), keinen neuen erzeugen." >&2; exit 1; }
+IST="$(keytool -list -v -keystore "$KS" -storepass android -alias app 2>/dev/null | sed -n 's/^.*SHA256: //p' | head -1)"
+[ "$IST" = "$SOLL" ] || { echo "Falscher Schlüssel: Diese APK wäre kein Update." >&2; exit 1; }
 mkdir -p "$(dirname "$OUT")"
 java -jar "$TOOLS/apksigner.jar" sign --ks "$KS" --ks-pass pass:android --ks-key-alias app --key-pass pass:android \
   --min-sdk-version 24 --out "$OUT" "$B/apk/aligned.apk"

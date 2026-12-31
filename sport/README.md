@@ -17,3 +17,6 @@ node build.js                 # dist/index.html, dist/lib/, dist/Spielesammlung.
 node android/make-icons.js    # braucht Playwright
 TOOLS=… AAPT2=… bash android/build-apk.sh   # build/Spielesammlung.apk
 ```
+
+Der Signaturschlüssel für die APK liegt nicht hier, sondern in der privaten Claude-Seite „Spielesammlung“. Ohne ihn bricht der APK-Bau ab.
+Ablauf und Seiteninhalt: `artefakt/LIESMICH.md`.
