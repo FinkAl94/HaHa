@@ -27,6 +27,27 @@
     if (a !== null && b !== null) return a === b ? a + (unit || '') : a + '–' + b + (unit || '');
     return a !== null ? 'ab ' + a + (unit || '') : 'bis ' + b + (unit || '');
   }
+  const ICON = {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    import: '<path d="M12 3v11m-4.5-4.5L12 14l4.5-4.5M4 16v4h16v-4"/>',
+    file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
+    table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>',
+    tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.4"/>',
+    cloud: '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z"/>',
+    save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
+    restore: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/>',
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
+    users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 4.8a3 3 0 0 1 0 6M18 14.6c1.9.7 3 2.6 3 5.4"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    box: '<path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="m3.5 7.5 8.5 4 8.5-4M12 11.5v9"/>',
+    folder: '<path d="M3 6h6l2 2h10v11H3z"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
+    alert: '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.1"/>',
+    check: '<path d="m4.5 12.5 5 5 10-11"/>',
+  };
+  const ic = (n, sz) => '<svg class="ic" viewBox="0 0 24 24" width="' + (sz || 18) + '" height="' + (sz || 18) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[n] + '</svg>';
   const STAR = (on, sz) => '<svg viewBox="0 0 24 24" width="' + (sz || 22) + '" height="' + (sz || 22) + '" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" fill="' + (on ? '#f9a825' : 'none') + '" stroke="' + (on ? '#b26a00' : '#7b8a80') + '" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   function catDots(g) { const c = st().cats; return g.kats.filter((id) => c[id] && !c[id].del).map((id) => '<i style="background:' + c[id].color + '" title="' + esc(c[id].name) + '"></i>').join(''); }
   function download(bytes, name, mime) {
@@ -100,7 +121,7 @@
   // ---------- Liste ----------
   function renderChips() {
     const n = Core.filterCount(F);
-    let h = '<button class="qc' + (F.fav ? ' on' : '') + '" data-t="fav">⭐ Favoriten</button>' +
+    let h = '<button class="qc' + (F.fav ? ' on' : '') + '" data-t="fav">' + (F.fav ? STAR(true, 16) : STAR(false, 16).replace('#7b8a80', '#ffffff')) + ' Favoriten</button>' +
       '<button class="qc' + (F.tpt ? ' on' : '') + '" data-t="tpt">TPT</button>' +
       '<button class="qc' + (n ? ' on' : '') + '" data-t="filter">Filter' + (n ? ' (' + n + ')' : ' …') + '</button>';
     Core.cats(st()).filter((c) => F.kats.indexOf(c.id) >= 0).forEach((c) => { h += '<button class="qc on" data-k="' + c.id + '" aria-label="' + esc(c.name) + ' – antippen zum Entfernen"><span class="cd" style="background:' + c.color + '"></span>' + esc(c.name) + ' ×</button>'; });
@@ -119,11 +140,11 @@
       const l = Core.letter(g.name);
       if (l !== L) { L = l; letters.push(l); h += '<div class="lh" id="L-' + l + '">' + l + '</div>'; }
       const meta = [];
-      const sp = range(g.spMin, g.spMax); if (sp) meta.push('👥 ' + sp);
-      if (g.dauer !== null) meta.push('⏱ ' + g.dauer + ' Min.');
-      if (g.ohneMat) meta.push('ohne Material'); else if (g.material) meta.push('🧺 ' + esc(g.material.split('\n')[0].slice(0, 40)));
+      const sp = range(g.spMin, g.spMax); if (sp) meta.push(ic('users', 15) + sp);
+      if (g.dauer !== null) meta.push(ic('clock', 15) + g.dauer + ' Min.');
+      if (g.ohneMat) meta.push('ohne Material'); else if (g.material) meta.push(ic('box', 15) + esc(g.material.split('\n')[0].slice(0, 40)));
       const jg = range(g.jgVon, g.jgBis); if (jg) meta.push('Jgst. ' + jg);
-      if (g.bilder.length) meta.push('🖼 ' + g.bilder.length);
+      if (g.bilder.length) meta.push(ic('image', 15) + g.bilder.length);
       h += '<div class="g" data-id="' + g.id + '"><div class="b"><div class="n">' + esc(g.name) + '<span class="dots">' + catDots(g) + '</span></div>' +
         (g.kurz ? '<div class="k">' + esc(g.kurz) + '</div>' : '') + (meta.length ? '<div class="meta">' + meta.map((m) => '<span>' + m + '</span>').join('') + '</div>' : '') +
         '</div><div class="tog"><button class="tb' + (g.fav ? ' on' : '') + '" data-f="fav" aria-label="Favorit" aria-pressed="' + g.fav + '">' + STAR(g.fav) + '</button><button class="tb tpt' + (g.tpt ? ' on' : '') + '" data-f="tpt" aria-label="TPT (Time to Play)" aria-pressed="' + g.tpt + '">TPT</button></div></div>';
@@ -160,8 +181,8 @@
     $('.sc', s).insertAdjacentHTML('beforeend',
       '<div class="facts">' + facts.map((f) => '<div class="fact"><b>' + f[0] + '</b>' + esc(f[1]) + '</div>').join('') + '</div>' +
       sec('Kurzbeschreibung', g.kurz) + sec('Ablauf / Regeln', g.ablauf) + sec('Varianten', g.varianten) + sec('Notizen', g.notizen) +
-      (g.bilder.length ? '<div class="dsec"><button class="btn" id="showImgs">🖼 Skizzen / Bilder anzeigen (' + g.bilder.length + ')</button><div class="imgs" id="imgBox"></div></div>' : '') +
-      '<div class="btnrow"><button class="btn" id="pdf">📄 PDF-Auszug</button><button class="btn primary" id="edit">Bearbeiten</button></div>');
+      (g.bilder.length ? '<div class="dsec"><button class="btn" id="showImgs">' + ic('image') + ' Skizzen / Bilder anzeigen (' + g.bilder.length + ')</button><div class="imgs" id="imgBox"></div></div>' : '') +
+      '<div class="btnrow"><button class="btn" id="pdf">' + ic('file') + ' PDF-Auszug</button><button class="btn primary" id="edit">Bearbeiten</button></div>');
     bindHead();
     function bindHead() { $$('.shead [data-f]', s).forEach((b) => { b.onclick = () => { const on = toggleFlag(id, b.dataset.f); b.outerHTML = hic(b.dataset.f, on); bindHead(); }; }); }
     $('#pdf', s).onclick = () => pdfSheet([g], g.name);
@@ -211,7 +232,7 @@
   }
 
   // ---------- Bearbeiten / Neu ----------
-  function catChips(sel) { return Core.cats(st()).map((c) => '<button type="button" class="kc' + (sel.indexOf(c.id) >= 0 ? ' sel' : '') + '" data-k="' + c.id + '"><i style="background:' + c.color + '"></i>' + esc(c.name) + '</button>').join('') + '<button type="button" class="kc" data-new="1">＋ neue Kategorie</button>'; }
+  function catChips(sel) { return Core.cats(st()).map((c) => '<button type="button" class="kc' + (sel.indexOf(c.id) >= 0 ? ' sel' : '') + '" data-k="' + c.id + '"><i style="background:' + c.color + '"></i>' + esc(c.name) + '</button>').join('') + '<button type="button" class="kc" data-new="1">' + ic('plus', 16) + ' neue Kategorie</button>'; }
   function bindCatChips(box, sel) {
     box.onclick = (e) => {
       const b = e.target.closest('.kc'); if (!b) return;
@@ -239,7 +260,7 @@
     const v = (x) => x === null || x === undefined ? '' : esc(x);
     const s = sheet(old ? 'Spiel bearbeiten' : 'Neues Spiel',
       '<label for="e-name">Name *</label><input id="e-name" value="' + v(g.name) + '" aria-describedby="e-name-err"><div class="ferr hidden" id="e-name-err">Bitte gib dem Spiel einen Namen.</div>' +
-      '<div class="dtogs"><button type="button" class="dtog f' + (g.fav ? ' on' : '') + '" data-f="fav">⭐ Favorit</button><button type="button" class="dtog t' + (g.tpt ? ' on' : '') + '" data-f="tpt">TPT</button></div>' +
+      '<div class="dtogs"><button type="button" class="dtog f' + (g.fav ? ' on' : '') + '" data-f="fav">' + STAR(g.fav, 18) + ' Favorit</button><button type="button" class="dtog t' + (g.tpt ? ' on' : '') + '" data-f="tpt">TPT</button></div>' +
       '<label>Kurzbeschreibung</label><textarea id="e-kurz" rows="2">' + v(g.kurz) + '</textarea>' +
       '<label>Ablauf / Regeln</label><textarea id="e-ablauf" rows="7">' + v(g.ablauf) + '</textarea>' +
       '<label>Varianten</label><textarea id="e-varianten" rows="3">' + v(g.varianten) + '</textarea>' +
@@ -252,11 +273,11 @@
       '<label>Kategorien</label><div class="chipset" id="e-kats">' + catChips(sel) + '</div>' +
       '<label>Notizen</label><textarea id="e-notizen" rows="3" placeholder="z. B. Sicherheitshinweise, was gut lief …">' + v(g.notizen) + '</textarea>' +
       '<label>Skizzen / Bilder</label><div class="imgs" id="e-imgs"></div>' +
-      '<div class="btnrow"><button type="button" class="btn" id="e-cam">📷 Foto aufnehmen</button><button type="button" class="btn" id="e-pick">🖼 Bild wählen</button></div>' +
+      '<div class="btnrow"><button type="button" class="btn" id="e-cam">' + ic('camera') + ' Foto aufnehmen</button><button type="button" class="btn" id="e-pick">' + ic('image') + ' Bild wählen</button></div>' +
       (old ? '<div class="btnrow"><button class="btn danger" id="e-del">Spiel löschen</button></div>' : ''),
       { foot: '<button class="btn" id="e-cancel">Abbrechen</button><button class="btn primary" id="e-save">Speichern</button>' });
     const flags = { fav: g.fav, tpt: g.tpt };
-    $$('.dtog', s).forEach((b) => { b.onclick = () => { flags[b.dataset.f] = !flags[b.dataset.f]; b.classList.toggle('on', flags[b.dataset.f]); }; });
+    $$('.dtog', s).forEach((b) => { b.onclick = () => { const f = b.dataset.f; flags[f] = !flags[f]; b.classList.toggle('on', flags[f]); b.setAttribute('aria-pressed', flags[f]); if (f === 'fav') b.innerHTML = STAR(flags.fav, 18) + ' Favorit'; }; });
     $('#e-ohne', s).onchange = (e) => { $('#e-material', s).disabled = e.target.checked; };
     $('#e-int', s).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; intens = b.dataset.v; $$('#e-int button', s).forEach((x) => x.classList.toggle('sel', x === b)); };
     bindCatChips($('#e-kats', s), sel);
@@ -345,7 +366,7 @@
 
   // ---------- Kategorien verwalten ----------
   function katSheet() {
-    const s = sheet('Kategorien', '<p class="hint">Name antippen zum Umbenennen, Farbpunkt für die Farbe, ⋯ für Reihenfolge und Löschen.</p><div id="kl"></div>', { onClose: render, foot: '<button class="btn primary" id="k-add">＋ Kategorie hinzufügen</button>' });
+    const s = sheet('Kategorien', '<p class="hint">Name antippen zum Umbenennen, Farbpunkt für die Farbe, ⋯ für Reihenfolge und Löschen.</p><div id="kl"></div>', { onClose: render, foot: '<button class="btn primary" id="k-add">' + ic('plus') + ' Kategorie hinzufügen</button>' });
     const draw = () => {
       const list = Core.cats(st()), gs = Core.games(st());
       $('#kl', s).innerHTML = list.map((c, i) => '<div class="katrow" data-id="' + c.id + '"><button class="sw" style="background:' + c.color + '" data-a="color" aria-label="Farbe"></button>' +
@@ -393,8 +414,8 @@
     } else if (k === 'pc') {
       const locs = Store.Locs.pc;
       html = '<p class="hint">Wähle einen <b>Ordner</b>, z. B. in Google Drive für den PC oder OneDrive. Die App legt dort ' + Core.DATA_FILE + ' und ' + Core.IMG_FILE + ' an oder liest sie ein. Mehrere Ordner werden gegenseitig ergänzt.</p>' +
-        (locs.length ? locs.map((l) => '<div class="loc"><div>📁 <b>' + esc(l.h.name) + '</b></div><button class="btn small danger" data-rm="' + l.id + '">Trennen</button></div>').join('') : '<div class="box warn">Noch kein Ordner verbunden. Die Spiele liegen bisher nur in diesem Browser.</div>') +
-        '<div class="btnrow"><button class="btn primary" data-a="add">📁 Ordner hinzufügen</button></div>';
+        (locs.length ? locs.map((l) => '<div class="loc"><div>' + ic('folder') + ' <b>' + esc(l.h.name) + '</b></div><button class="btn small danger" data-rm="' + l.id + '">Trennen</button></div>').join('') : '<div class="box warn">Noch kein Ordner verbunden. Die Spiele liegen bisher nur in diesem Browser.</div>') +
+        '<div class="btnrow"><button class="btn primary" data-a="add">' + ic('folder') + ' Ordner hinzufügen</button></div>';
     } else {
       html = '<div class="box warn">Dieser Browser kann keine Dateien dauerhaft verbinden. Bitte am PC Edge oder Chrome verwenden. Hier geht nur Sicherung speichern/einlesen über das Menü.</div>';
     }
@@ -420,18 +441,18 @@
   function menu() {
     const s = sheet('Menü', '<div class="menu">' +
       '<h3 class="mh">Spiele</h3>' +
-      '<button class="btn" data-a="new">＋ Neues Spiel</button>' +
-      '<button class="btn" data-a="import">📥 Dateien importieren<small>PDF, Word, PowerPoint, Text, Foto, Excel</small></button>' +
+      '<button class="btn" data-a="new">' + ic('plus') + 'Neues Spiel</button>' +
+      '<button class="btn" data-a="import">' + ic('import') + 'Dateien importieren<small>PDF, Word, PowerPoint, Text, Foto, Excel</small></button>' +
       '<h3 class="mh">Ausgeben</h3>' +
-      '<button class="btn" data-a="pdflist">📄 Angezeigte Spiele als PDF<small>je Spiel eine Seite</small></button>' +
-      '<button class="btn" data-a="xlsx">📊 Als Excel exportieren</button>' +
+      '<button class="btn" data-a="pdflist">' + ic('file') + 'Angezeigte Spiele als PDF<small>je Spiel eine Seite</small></button>' +
+      '<button class="btn" data-a="xlsx">' + ic('table') + 'Als Excel exportieren</button>' +
       '<h3 class="mh">Einstellungen</h3>' +
-      '<button class="btn" data-a="kat">🏷 Kategorien verwalten</button>' +
-      '<button class="btn" data-a="loc">☁️ Speicherort<small>Google Drive / OneDrive</small></button>' +
+      '<button class="btn" data-a="kat">' + ic('tag') + 'Kategorien verwalten</button>' +
+      '<button class="btn" data-a="loc">' + ic('cloud') + 'Speicherort<small>Google Drive / OneDrive</small></button>' +
       '<h3 class="mh">Sicherung und Vorlagen</h3>' +
-      '<button class="btn" data-a="backup">💾 Sicherung speichern<small>JSON + Bilder-ZIP</small></button>' +
-      '<button class="btn" data-a="restore">♻️ Sicherung einlesen<small>JSON oder Bilder-ZIP</small></button>' +
-      '<button class="btn" data-a="tpl">📄 Excel-Vorlage für den Import</button>' +
+      '<button class="btn" data-a="backup">' + ic('save') + 'Sicherung speichern<small>JSON + Bilder-ZIP</small></button>' +
+      '<button class="btn" data-a="restore">' + ic('restore') + 'Sicherung einlesen<small>JSON oder Bilder-ZIP</small></button>' +
+      '<button class="btn" data-a="tpl">' + ic('table') + 'Excel-Vorlage für den Import</button>' +
       '</div><p class="hint">Spielesammlung ' + APP_VERSION + ' · ' + Core.games(st()).length + ' Spiele · ' + Core.cats(st()).length + ' Kategorien</p>');
     s.addEventListener('click', async (e) => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
@@ -589,7 +610,8 @@
   // ---------- Status / Start ----------
   function onStatus(stt, txt) {
     const b = $('#sync'); b.className = stt;
-    b.textContent = stt === 'ok' ? '✓ ' + txt : stt === 'busy' ? '⟳ Abgleich …' : stt === 'ask' ? '🔒 Zugriff erlauben' : stt === 'err' ? '⚠ Abgleich-Problem' : stt === 'na' ? 'nur lokal' : 'nicht verbunden';
+    const ico = stt === 'ok' ? 'check' : stt === 'ask' ? 'lock' : stt === 'err' ? 'alert' : stt === 'off' || stt === 'na' ? 'cloud' : '';
+    b.innerHTML = (ico ? ic(ico, 14) + ' ' : '') + esc(stt === 'ok' ? txt : stt === 'busy' ? '⟳ Abgleich …' : stt === 'ask' ? 'Zugriff erlauben' : stt === 'err' ? 'Abgleich-Problem' : stt === 'na' ? 'nur lokal' : 'nicht verbunden');
     b.title = txt || '';
   }
   async function start() {
@@ -615,7 +637,7 @@
       detail(row.dataset.id);
     });
     $('#fab').onclick = () => {
-      const s = sheet('Hinzufügen', '<div class="menu"><button class="btn" data-a="new">✏️ Spiel von Hand anlegen</button><button class="btn" data-a="import">📥 Aus Dateien importieren</button><button class="btn" data-a="photo">📷 Seite fotografieren und einlesen</button><button class="btn" data-a="shot">🖼 Screenshot / Bild einlesen</button></div>' +
+      const s = sheet('Hinzufügen', '<div class="menu"><button class="btn" data-a="new">' + ic('pencil') + ' Spiel von Hand anlegen</button><button class="btn" data-a="import">' + ic('import') + ' Aus Dateien importieren</button><button class="btn" data-a="photo">' + ic('camera') + ' Seite fotografieren und einlesen</button><button class="btn" data-a="shot">' + ic('image') + ' Screenshot / Bild einlesen</button></div>' +
         (isAndroid() ? '<p class="hint">Tipp: Screenshots und Dateien kannst du auch direkt aus der Galerie oder einer anderen App über „Teilen → Spiele“ schicken.</p>' : '<p class="hint">Tipp: Screenshot machen (Windows: Win + Umschalt + S) und hier mit Strg + V einfügen, oder Dateien ins Fenster ziehen.</p>'));
       s.addEventListener('click', async (e) => {
         const b = e.target.closest('button[data-a]'); if (!b) return; close();
