@@ -14,7 +14,31 @@
 
   // ---------- kleine Helfer ----------
   let toastT = null;
-  function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 2600); }
+  // Meldung: was geklappt hat (msg), was als Nächstes passiert (sub), optional ein Knopf (action)
+  function toast(msg, o) {
+    o = typeof o === 'number' ? { ms: o } : (o || {});
+    const t = $('#toast');
+    t.innerHTML = (o.ok ? ic('check', 20) : '') + '<div class="tt"><div>' + esc(msg) + '</div>' + (o.sub ? '<small>' + esc(o.sub) + '</small>' : '') + '</div>' +
+      (o.action ? '<button class="ta">' + esc(o.action.label) + '</button>' : '');
+    if (o.action) $('.ta', t).onclick = () => { t.classList.add('hidden'); o.action.fn(); };
+    t.classList.remove('hidden'); clearTimeout(toastT);
+    toastT = setTimeout(() => t.classList.add('hidden'), o.ms || (o.action ? 7000 : o.sub ? 4500 : 2600));
+  }
+  // Wie geht es nach dem Speichern weiter? (ehrlich nach Abgleich-Stand)
+  function nextStep() {
+    const s0 = Store.status().st;
+    if (s0 === 'ok' || s0 === 'busy') return 'Wird gleich mit deinem Speicherort abgeglichen.';
+    if (s0 === 'off') return 'Liegt in diesem Browser. Speicherort verbinden: Menü → Speicherort.';
+    if (s0 === 'na') return 'Liegt auf diesem Gerät. Zum Übertragen: Menü → Sicherung speichern.';
+    return 'Abgleich wartet – oben auf den Hinweis tippen.';
+  }
+  // neue oder geänderte Spiele in der Liste kurz hervorheben
+  function flash(ids) {
+    const els = ids.map((id) => $('.g[data-id="' + id + '"]')).filter(Boolean);
+    els.forEach((el) => { el.classList.remove('new'); void el.offsetWidth; el.classList.add('new'); });
+    if (els[0]) els[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return els.length;
+  }
   function busy(on, txt) {
     let b = $('.busy');
     if (!on) { if (b) b.remove(); return; }
@@ -50,15 +74,16 @@
   const ic = (n, sz) => '<svg class="ic" viewBox="0 0 24 24" width="' + (sz || 18) + '" height="' + (sz || 18) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[n] + '</svg>';
   const STAR = (on, sz) => '<svg viewBox="0 0 24 24" width="' + (sz || 22) + '" height="' + (sz || 22) + '" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" fill="' + (on ? '#f9a825' : 'none') + '" stroke="' + (on ? '#b26a00' : '#7b8a80') + '" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   function catDots(g) { const c = st().cats; return g.kats.filter((id) => c[id] && !c[id].del).map((id) => '<i style="background:' + c[id].color + '" title="' + esc(c[id].name) + '"></i>').join(''); }
-  function download(bytes, name, mime) {
+  function download(bytes, name, mime, quiet) {
     if (isAndroid() && root.AndroidBridge.saveFile) {
       let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
       root.AndroidBridge.saveFile(btoa(s), name, mime); return;
     }
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: mime })); a.download = name;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    if (!quiet) toast('Datei gespeichert', { ok: true, sub: '„' + name + '“ liegt in deinem Download-Ordner.' });
   }
-  root.spieleSaved = (ok, name) => toast(ok ? 'Gespeichert: ' + name : 'Nicht gespeichert');
+  root.spieleSaved = (ok, name) => toast(ok ? 'Datei gespeichert' : 'Nicht gespeichert', ok ? { ok: true, sub: '„' + name + '“ liegt jetzt im gewählten Ordner.' } : { sub: 'Du kannst es noch einmal versuchen.' });
   function pickFiles(opts) {
     return new Promise((res) => {
       const old = $('#fileIn'), inp = old.cloneNode(); old.replaceWith(inp);
@@ -225,8 +250,10 @@
           items.push({ game: g, catNames: g.kats.filter((k) => c[k] && !c[k].del).map((k) => c[k].name), images: images });
         }
         const bytes = Pdf.build(items, { title: title });
-        download(bytes, fileSafe(title) + '.pdf', 'application/pdf');
-        if (missing) toast(missing + ' Bild(er) waren nicht verfügbar und fehlen im PDF.', 4000);
+        const fn = fileSafe(title) + '.pdf';
+        download(bytes, fn, 'application/pdf', true);
+        if (!isAndroid()) toast('PDF erstellt', { ok: true, sub: (games.length === 1 ? '1 Seite' : games.length + ' Spiele') + ' · „' + fn + '“ liegt in deinem Download-Ordner.' + (missing ? ' ' + missing + ' Bild(er) waren nicht verfügbar.' : '') });
+        else if (missing) toast(missing + ' Bild(er) waren nicht verfügbar und fehlen im PDF.', 4000);
       } catch (e) { toast('PDF konnte nicht erstellt werden: ' + (e.message || e), 5000); } finally { busy(false); }
     };
   }
@@ -307,7 +334,16 @@
     $('#e-cam', s).onclick = async () => addImgs(await pickFiles({ accept: 'image/*', capture: true }));
     $('#e-pick', s).onclick = async () => addImgs(await pickFiles({ accept: 'image/*', multiple: true }));
     $('#e-cancel', s).onclick = () => close();
-    if (old) $('#e-del', s).onclick = () => confirmBox('„' + esc(old.name) + '“ wirklich löschen?', 'Löschen', () => { Core.delGame(st(), id); Store.commit(); close(); render(); toast('Gelöscht'); });
+    if (old) $('#e-del', s).onclick = () => confirmBox('„' + esc(old.name) + '“ wirklich löschen?', 'Löschen', async () => {
+      const keep = Object.assign({}, old), imgs = [];
+      for (const b of old.bilder) { const x = await Store.loadImage(b.id); if (x) imgs.push([b.id, x]); }
+      Core.delGame(st(), id); Store.commit(); close(); render();
+      toast('„' + old.name + '“ gelöscht', { sub: 'Aus Versehen? Du kannst es zurückholen.', action: { label: 'Rückgängig', fn: async () => {
+        for (const [iid, x] of imgs) await Store.addImage(iid, x);
+        delete keep.del; Core.putGame(st(), keep); await Store.commit(); render(); flash([id]);
+        toast('„' + keep.name + '“ ist wieder da', { ok: true });
+      } } });
+    });
     $('#e-save', s).onclick = async () => {
       const name = $('#e-name', s).value.trim();
       if (!name) {
@@ -325,7 +361,8 @@
       if (ng.jgVon !== null && ng.jgBis !== null && ng.jgVon > ng.jgBis) { const t = ng.jgVon; ng.jgVon = ng.jgBis; ng.jgBis = t; }
       for (const b of bilder) if (fresh[b.id]) { await Store.addImage(b.id, fresh[b.id].bytes); urls.set(b.id, fresh[b.id].url); }
       Core.putGame(st(), ng); await Store.commit(); close(); render();
-      toast('Gespeichert');
+      const seen = flash([ng.id]);
+      toast('„' + name + '“ ' + (old ? 'gespeichert' : 'angelegt'), { ok: true, sub: (seen ? '' : 'Durch Suche oder Filter gerade ausgeblendet. ') + nextStep(), action: { label: 'Öffnen', fn: () => detail(ng.id) } });
     };
     $('#e-name', s).addEventListener('input', (e) => { if (e.target.value.trim()) { e.target.removeAttribute('aria-invalid'); $('#e-name-err', s).classList.add('hidden'); } });
     if (!old) $('#e-name', s).focus();
@@ -420,7 +457,8 @@
       html = '<div class="box warn">Dieser Browser kann keine Dateien dauerhaft verbinden. Bitte am PC Edge oder Chrome verwenden. Hier geht nur Sicherung speichern/einlesen über das Menü.</div>';
     }
     const st0 = Store.status();
-    html += '<p class="hint">Stand: ' + esc(st0.txt || st0.st) + '</p><div class="btnrow"><button class="btn" data-a="sync">Jetzt abgleichen</button></div>';
+    const stand = { off: 'noch nicht abgeglichen', na: 'Spiele liegen nur auf diesem Gerät', busy: 'Abgleich läuft …', ask: 'Zugriff nötig für ' + st0.txt, err: 'Problem: ' + st0.txt, ok: (st0.txt || '').replace(/^abgeglichen/, 'zuletzt abgeglichen um') }[st0.st] || st0.txt;
+    html += '<p class="hint">Stand: ' + esc(stand) + '</p><div class="btnrow"><button class="btn" data-a="sync">Jetzt abgleichen</button></div>';
     const s = sheet('Speicherort (Abgleich)', html);
     s.addEventListener('click', async (e) => {
       const b = e.target.closest('button'); if (!b) return;
@@ -432,7 +470,11 @@
           const [m, slot] = a.split('-');
           await Store.Locs.androidPick(slot, m === 'new'); close(); await Store.sync(); locSheet();
         } else if (a === 'forget') { confirmBox('Verbindung zu beiden Dateien trennen? Die Spiele bleiben auf dem Handy.', 'Trennen', () => { Store.Locs.androidForget('data'); Store.Locs.androidForget('img'); closeAll(); Store.sync(); }); }
-        else if (a === 'sync') { await Store.sync({ ask: true }); toast(Store.status().txt || 'fertig'); }
+        else if (a === 'sync') {
+          await Store.sync({ ask: true }); const r = Store.status();
+          if (r.st === 'ok') toast('Abgleich fertig', { ok: true, sub: 'Alle verbundenen Speicherorte haben jetzt denselben Stand (' + r.txt.replace('abgeglichen ', '') + ' Uhr).' });
+          else toast(r.st === 'off' || r.st === 'na' ? 'Noch kein Speicherort verbunden' : r.txt, { sub: r.st === 'off' ? 'Tippe auf „Ordner hinzufügen“.' : '' });
+        }
       } catch (err) { if (!/abort|abgebrochen/i.test(String(err && (err.name + err.message)))) toast(String(err.message || err)); }
     });
   }
@@ -469,29 +511,36 @@
       if (a === 'xlsx') download(Importer.xlsxExport(st()), 'Spielesammlung_' + ds + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       if (a === 'tpl') download(Importer.xlsxTemplate(), 'Spielesammlung_Importvorlage.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       if (a === 'backup') {
-        download(new TextEncoder().encode(Core.serialize(st())), 'Spielesammlung_Sicherung_' + ds + '.json', 'application/json');
-        if (Core.imageIds(st()).size) {
+        const hasImg = Core.imageIds(st()).size;
+        download(new TextEncoder().encode(Core.serialize(st())), 'Spielesammlung_Sicherung_' + ds + '.json', 'application/json', true);
+        if (hasImg) {
           busy(true, 'Bilder werden gesammelt …');
-          try { const z = await Store.exportImagesZip(); setTimeout(() => download(z, 'Spielesammlung-Bilder_Sicherung_' + ds + '.zip', 'application/zip'), isAndroid() ? 2500 : 600); } finally { busy(false); }
+          try { const z = await Store.exportImagesZip(); setTimeout(() => download(z, 'Spielesammlung-Bilder_Sicherung_' + ds + '.zip', 'application/zip', true), isAndroid() ? 2500 : 600); } finally { busy(false); }
         }
+        if (!isAndroid()) toast('Sicherung gespeichert', { ok: true, sub: Core.games(st()).length + ' Spiele' + (hasImg ? ' und ' + hasImg + ' Bild' + (hasImg === 1 ? '' : 'er') + ' in 2 Dateien' : ' in 1 Datei') + ' im Download-Ordner. Einlesen: Menü → Sicherung einlesen.' });
       }
       if (a === 'restore') {
         const fs = await pickFiles({ accept: '.json,.zip,application/json,application/zip', multiple: true });
+        let nImg = 0, nNew = 0, json = false, fail = '';
         for (const f of fs) {
           try {
-            if (/\.zip$/i.test(f.name)) { const n = await Store.importImagesZip(new Uint8Array(await f.arrayBuffer())); toast(n + ' Bilder eingelesen'); }
-            else await mergeJson(await f.text());
-          } catch (err) { toast(err.message || String(err), 4000); }
+            if (/\.zip$/i.test(f.name)) nImg += await Store.importImagesZip(new Uint8Array(await f.arrayBuffer()));
+            else { nNew += await mergeJson(await f.text(), true); json = true; }
+          } catch (err) { fail = f.name + ': ' + (err.message || String(err)); }
         }
+        if (fail) toast('Nicht alles eingelesen', { sub: fail, ms: 6000 });
+        else if (fs.length) toast('Sicherung eingelesen', { ok: true, sub: [json ? (nNew === 1 ? '1 neues Spiel' : nNew + ' neue Spiele') + ', Änderungen übernommen' : '', nImg ? (nImg === 1 ? '1 Bild' : nImg + ' Bilder') : ''].filter(Boolean).join(' · ') + '. ' + nextStep() });
       }
     });
   }
-  async function mergeJson(text) {
+  async function mergeJson(text, quiet) {
     const other = Core.parse(text);
     const m = Core.merge(st(), other);
     const before = Core.games(st()).length;
     await Store.replaceWith({ games: m.games, cats: m.cats });
-    render(); toast('Eingelesen: ' + (Core.games(st()).length - before) + ' neue Spiele, Änderungen übernommen', 3500);
+    const n = Core.games(st()).length - before;
+    render(); if (!quiet) toast('Eingelesen', { ok: true, sub: (n === 1 ? '1 neues Spiel' : n + ' neue Spiele') + ', Änderungen übernommen. ' + nextStep() });
+    return n;
   }
 
   // ---------- Import ----------
@@ -584,7 +633,7 @@
     $('#i-cancel', s).onclick = () => close();
     $('#i-ok', s).onclick = async () => {
       busy(true, 'Spiele werden übernommen …');
-      let n = 0;
+      let n = 0; const ids = [];
       try {
         for (const c of cands) {
           if (!c.on) continue;
@@ -599,11 +648,13 @@
           const g = Object.assign({}, old || {}, c.game, { id: old ? old.id : (c.game.id && !st().games[c.game.id] ? c.game.id : Core.uid('s')), name: c.name, kats: Array.from(kats).concat(old ? old.kats : []), bilder: (old ? old.bilder : []).concat(bilder) });
           if (c.xlsx && old) { if (c.game.fav === undefined) g.fav = old.fav; if (c.game.tpt === undefined) g.tpt = old.tpt; }
           delete g.katNames;
-          Core.putGame(st(), g); n++;
+          Core.putGame(st(), g); n++; ids.push(g.id);
         }
         await Store.commit();
       } finally { busy(false); }
-      closeAll(); render(); toast(n + ' Spiel' + (n === 1 ? '' : 'e') + ' übernommen');
+      closeAll(); render();
+      const seen = flash(ids);
+      toast((n === 1 ? '1 Spiel' : n + ' Spiele') + ' übernommen', { ok: true, sub: (seen ? 'In der Liste markiert. ' : '') + (seen < n ? (n - seen) + ' durch Suche oder Filter ausgeblendet. ' : '') + 'Details ergänzt du über „Bearbeiten“.', ms: 6000 });
     };
   }
 
