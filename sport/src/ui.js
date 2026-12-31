@@ -74,7 +74,8 @@
   function sheet(title, html, opts) {
     opts = opts || {};
     const s = document.createElement('div'); s.className = 'sheet';
-    s.innerHTML = '<div class="sbody"><div class="shead"><h2>' + title + '</h2>' + (opts.head || '') + '<button class="x" aria-label="Schließen">×</button></div><div class="sc">' + html + '</div></div>';
+    s.innerHTML = '<div class="sbody' + (opts.foot ? ' hasfoot' : '') + '"><div class="shead"><h2>' + title + '</h2>' + (opts.head || '') + '<button class="x" aria-label="Schließen">×</button></div><div class="sc">' + html + '</div>' +
+      (opts.foot ? '<div class="sfoot">' + opts.foot + '</div>' : '') + '</div>';
     s.addEventListener('click', (e) => { if (e.target === s) close(); });
     $('.x', s).onclick = () => close();
     document.body.appendChild(s); document.body.classList.add('noscroll');
@@ -182,7 +183,7 @@
     const nImg = games.reduce((s, g) => s + g.bilder.length, 0);
     const s = sheet('PDF-Auszug', '<p class="hint">' + (games.length === 1 ? 'Alles zu „' + esc(games[0].name) + '“ auf A4.' : games.length + ' Spiele, jedes beginnt auf einer neuen Seite (A4).') + '</p>' +
       (nImg ? '<label style="font-weight:400;color:var(--ink)"><input type="checkbox" id="p-img" checked>Skizzen / Bilder mitnehmen (' + nImg + ')</label>' : '<p class="hint">Keine Bilder vorhanden.</p>') +
-      '<div class="btnrow"><button class="btn" id="p-no">Abbrechen</button><button class="btn primary" id="p-ok">PDF erstellen</button></div>');
+      '', { foot: '<button class="btn" id="p-no">Abbrechen</button><button class="btn primary" id="p-ok">PDF erstellen</button>' });
     $('#p-no', s).onclick = () => close();
     $('#p-ok', s).onclick = async () => {
       const withImg = nImg && $('#p-img', s).checked;
@@ -230,7 +231,7 @@
     let intens = g.intens;
     const v = (x) => x === null || x === undefined ? '' : esc(x);
     const s = sheet(old ? 'Spiel bearbeiten' : 'Neues Spiel',
-      '<label>Name *</label><input id="e-name" value="' + v(g.name) + '">' +
+      '<label for="e-name">Name *</label><input id="e-name" value="' + v(g.name) + '" aria-describedby="e-name-err"><div class="ferr hidden" id="e-name-err">Bitte gib dem Spiel einen Namen.</div>' +
       '<div class="dtogs"><button type="button" class="dtog f' + (g.fav ? ' on' : '') + '" data-f="fav">⭐ Favorit</button><button type="button" class="dtog t' + (g.tpt ? ' on' : '') + '" data-f="tpt">TPT</button></div>' +
       '<label>Kurzbeschreibung</label><textarea id="e-kurz" rows="2">' + v(g.kurz) + '</textarea>' +
       '<label>Ablauf / Regeln</label><textarea id="e-ablauf" rows="7">' + v(g.ablauf) + '</textarea>' +
@@ -245,8 +246,8 @@
       '<label>Notizen</label><textarea id="e-notizen" rows="3" placeholder="z. B. Sicherheitshinweise, was gut lief …">' + v(g.notizen) + '</textarea>' +
       '<label>Skizzen / Bilder</label><div class="imgs" id="e-imgs"></div>' +
       '<div class="btnrow"><button type="button" class="btn" id="e-cam">📷 Foto aufnehmen</button><button type="button" class="btn" id="e-pick">🖼 Bild wählen</button></div>' +
-      '<div class="btnrow"><button class="btn" id="e-cancel">Abbrechen</button><button class="btn primary" id="e-save">Speichern</button></div>' +
-      (old ? '<div class="btnrow"><button class="btn danger" id="e-del">Spiel löschen</button></div>' : ''));
+      (old ? '<div class="btnrow"><button class="btn danger" id="e-del">Spiel löschen</button></div>' : ''),
+      { foot: '<button class="btn" id="e-cancel">Abbrechen</button><button class="btn primary" id="e-save">Speichern</button>' });
     const flags = { fav: g.fav, tpt: g.tpt };
     $$('.dtog', s).forEach((b) => { b.onclick = () => { flags[b.dataset.f] = !flags[b.dataset.f]; b.classList.toggle('on', flags[b.dataset.f]); }; });
     $('#e-ohne', s).onchange = (e) => { $('#e-material', s).disabled = e.target.checked; };
@@ -281,7 +282,10 @@
     if (old) $('#e-del', s).onclick = () => confirmBox('„' + esc(old.name) + '“ wirklich löschen?', 'Löschen', () => { Core.delGame(st(), id); Store.commit(); close(); render(); toast('Gelöscht'); });
     $('#e-save', s).onclick = async () => {
       const name = $('#e-name', s).value.trim();
-      if (!name) { toast('Bitte einen Namen eingeben.'); $('#e-name', s).focus(); return; }
+      if (!name) {
+        const ni = $('#e-name', s); ni.setAttribute('aria-invalid', 'true'); $('#e-name-err', s).classList.remove('hidden');
+        ni.scrollIntoView({ block: 'center' }); ni.focus(); return;
+      }
       const nv = (k) => { const x = $('#e-' + k, s).value; return x === '' ? null : Number(x); };
       const ng = {
         id: id || Core.uid('s'), name: name, kurz: $('#e-kurz', s).value, ablauf: $('#e-ablauf', s).value, varianten: $('#e-varianten', s).value,
@@ -295,6 +299,7 @@
       Core.putGame(st(), ng); await Store.commit(); close(); render();
       toast('Gespeichert');
     };
+    $('#e-name', s).addEventListener('input', (e) => { if (e.target.value.trim()) { e.target.removeAttribute('aria-invalid'); $('#e-name-err', s).classList.add('hidden'); } });
     if (!old) $('#e-name', s).focus();
   }
 
@@ -308,8 +313,8 @@
       '<label>Material</label><label style="font-weight:400;color:var(--ink);margin-top:0"><input type="checkbox" id="f-ohne"' + (F.ohneMat ? ' checked' : '') + '>nur Spiele ohne Material</label>' +
       '<input id="f-mat" placeholder="Material enthält … (z. B. Ball, Matte)" value="' + esc(F.mat || '') + '"' + (F.ohneMat ? ' disabled' : '') + '>' +
       '<label>Kategorien</label><div class="chipset" id="f-kats">' + Core.cats(st()).map((c) => '<button class="kc' + (F.kats.indexOf(c.id) >= 0 ? ' sel' : '') + '" data-k="' + c.id + '"><i style="background:' + c.color + '"></i>' + esc(c.name) + '</button>').join('') + '</div>' +
-      '<p class="hint">Mehrere Kategorien: Es werden Spiele gezeigt, die in mindestens einer davon sind.</p>' +
-      '<div class="btnrow"><button class="btn" id="f-reset">Zurücksetzen</button><button class="btn primary" id="f-ok">Anzeigen</button></div>');
+      '<p class="hint">Mehrere Kategorien: Es werden Spiele gezeigt, die in mindestens einer davon sind.</p>',
+      { foot: '<button class="btn" id="f-reset">Zurücksetzen</button><button class="btn primary" id="f-ok">Anzeigen</button>' });
     let intens = F.intens; const kats = F.kats.slice();
     $('#f-int', s).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; intens = b.dataset.v; $$('#f-int button', s).forEach((x) => x.classList.toggle('sel', x === b)); };
     $('#f-ohne', s).onchange = (e) => { $('#f-mat', s).disabled = e.target.checked; };
@@ -485,8 +490,8 @@
     const s = sheet('Import prüfen',
       '<p class="hint">Prüfe die erkannten Spiele. Namen kannst du hier ändern, alles andere später über „Bearbeiten“. Falsch getrennte Teile mit „↑ verbinden“ zusammenfügen.</p>' +
       '<details class="dsec"><summary class="hint">Allen übernommenen Spielen eine Kategorie zuordnen (optional)</summary><div class="chipset" id="i-kats"></div></details>' +
-      '<div id="i-list"></div><div class="btnrow"><button class="btn" id="i-one">Alles als ein Spiel</button></div>' +
-      '<div class="btnrow"><button class="btn" id="i-cancel">Abbrechen</button><button class="btn primary" id="i-ok"></button></div>');
+      '<div id="i-list"></div><div class="btnrow"><button class="btn" id="i-one">Alles als ein Spiel</button></div>',
+      { foot: '<button class="btn" id="i-cancel">Abbrechen</button><button class="btn primary" id="i-ok"></button>' });
     const ik = $('#i-kats', s); ik.innerHTML = catChips(all); bindCatChips(ik, all);
     const draw = () => {
       $('#i-list', s).innerHTML = cands.map((c, i) => {
