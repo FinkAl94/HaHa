@@ -27,6 +27,7 @@
     if (a !== null && b !== null) return a === b ? a + (unit || '') : a + '–' + b + (unit || '');
     return a !== null ? 'ab ' + a + (unit || '') : 'bis ' + b + (unit || '');
   }
+  const STAR = (on, sz) => '<svg viewBox="0 0 24 24" width="' + (sz || 22) + '" height="' + (sz || 22) + '" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" fill="' + (on ? '#f9a825' : 'none') + '" stroke="' + (on ? '#b26a00' : '#7b8a80') + '" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   function catDots(g) { const c = st().cats; return g.kats.filter((id) => c[id] && !c[id].del).map((id) => '<i style="background:' + c[id].color + '" title="' + esc(c[id].name) + '"></i>').join(''); }
   function download(bytes, name, mime) {
     if (isAndroid() && root.AndroidBridge.saveFile) {
@@ -125,7 +126,7 @@
       if (g.bilder.length) meta.push('🖼 ' + g.bilder.length);
       h += '<div class="g" data-id="' + g.id + '"><div class="b"><div class="n">' + esc(g.name) + '<span class="dots">' + catDots(g) + '</span></div>' +
         (g.kurz ? '<div class="k">' + esc(g.kurz) + '</div>' : '') + (meta.length ? '<div class="meta">' + meta.map((m) => '<span>' + m + '</span>').join('') + '</div>' : '') +
-        '</div><div class="tog"><button class="tb' + (g.fav ? ' on' : '') + '" data-f="fav" aria-label="Favorit">⭐</button><button class="tb tpt' + (g.tpt ? ' on' : '') + '" data-f="tpt" aria-label="TPT">TPT</button></div></div>';
+        '</div><div class="tog"><button class="tb' + (g.fav ? ' on' : '') + '" data-f="fav" aria-label="Favorit" aria-pressed="' + g.fav + '">' + STAR(g.fav) + '</button><button class="tb tpt' + (g.tpt ? ' on' : '') + '" data-f="tpt" aria-label="TPT (Time to Play)" aria-pressed="' + g.tpt + '">TPT</button></div></div>';
     });
     if (!all.length) h = '<div class="empty"><p class="et">Noch keine Spiele</p><p>Leg dein erstes Spiel an oder hol Spiele aus Dateien.</p>' +
       '<div class="ebtns"><button class="btn primary" data-e="new">Spiel anlegen</button><button class="btn" data-e="import">Dateien importieren</button>' +
@@ -152,16 +153,19 @@
     facts.push(['Material', g.ohneMat ? 'ohne Material' : (g.material || '–')]);
     const sec = (t, v) => v ? '<div class="dsec"><h3>' + t + '</h3><p>' + esc(v) + '</p></div>' : '';
     const kat = g.kats.filter((k) => c[k] && !c[k].del).map((k) => '<button class="kc" data-k="' + k + '" title="Alle Spiele dieser Kategorie zeigen"><i style="background:' + c[k].color + '"></i>' + esc(c[k].name) + '</button>').join('');
+    const hic = (f, on) => f === 'fav' ? '<button class="hic' + (on ? ' on' : '') + '" data-f="fav" aria-label="Favorit" aria-pressed="' + on + '">' + STAR(on, 26) + '</button>'
+      : '<button class="tb tpt' + (on ? ' on' : '') + '" data-f="tpt" aria-label="TPT (Time to Play)" aria-pressed="' + on + '">TPT</button>';
     const s = sheet(esc(g.name),
-      '<div class="dtogs"><button class="dtog f' + (g.fav ? ' on' : '') + '" data-f="fav">⭐ Favorit</button><button class="dtog t' + (g.tpt ? ' on' : '') + '" data-f="tpt">TPT</button></div>' +
-      (kat ? '<div class="chipset" style="margin-top:10px">' + kat + '</div>' : '') +
+      (kat ? '<div class="chipset" style="margin-top:10px">' + kat + '</div>' : ''), { head: hic('fav', g.fav) + hic('tpt', g.tpt) });
+    $('.sc', s).insertAdjacentHTML('beforeend',
       '<div class="facts">' + facts.map((f) => '<div class="fact"><b>' + f[0] + '</b>' + esc(f[1]) + '</div>').join('') + '</div>' +
       sec('Kurzbeschreibung', g.kurz) + sec('Ablauf / Regeln', g.ablauf) + sec('Varianten', g.varianten) + sec('Notizen', g.notizen) +
       (g.bilder.length ? '<div class="dsec"><button class="btn" id="showImgs">🖼 Skizzen / Bilder anzeigen (' + g.bilder.length + ')</button><div class="imgs" id="imgBox"></div></div>' : '') +
       '<div class="btnrow"><button class="btn" id="pdf">📄 PDF-Auszug</button><button class="btn primary" id="edit">Bearbeiten</button></div>');
+    bindHead();
+    function bindHead() { $$('.shead [data-f]', s).forEach((b) => { b.onclick = () => { const on = toggleFlag(id, b.dataset.f); b.outerHTML = hic(b.dataset.f, on); bindHead(); }; }); }
     $('#pdf', s).onclick = () => pdfSheet([g], g.name);
     $$('.kc[data-k]', s).forEach((b) => { b.onclick = () => { F.kats = [b.dataset.k]; saveF(); closeAll(); render(); toast('Alle Spiele in „' + c[b.dataset.k].name + '“'); }; });
-    $$('.dtog', s).forEach((b) => { b.onclick = () => { b.classList.toggle('on', toggleFlag(id, b.dataset.f)); }; });
     $('#edit', s).onclick = () => { close(); edit(id); };
     const si = $('#showImgs', s);
     if (si) si.onclick = async () => {
